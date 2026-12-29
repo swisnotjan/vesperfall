@@ -4,7 +4,7 @@ import type { Point } from './random'
 
 // Footprints are measured on the projected ground. In world coordinates a
 // vertical gap used to be just over half as legible as a horizontal gap.
-const axis = iso * 1.10
+export const axis = iso * 1.10
 export const gap = (a:Point,b:Point) => Math.hypot(a.x-b.x,(a.y-b.y)*axis)
 export const reach = (e:Foe) => e.role===3 ? 73 : e.role===2 ? 55 : 48
 export type Gait = { vx?:number; vy?:number; stride?:number }
@@ -109,7 +109,12 @@ export function approach(h:Hero, foe:Foe|undefined, waypoint:Point|undefined, dt
   else plant(h)
 }
 
-export function pursue(e:Foe, hero:Hero, dt:number, map:GameMap, crowd:Foe[], charge=false) {
-  const speed=charge ? 215 : e.speed*(e.fury>0?1.19:1)
-  walk(e,hero,e.role===1?138:reach(e),speed,dt,map,crowd,hero)
+export function sidestep(h:Hero, waypoint:Point, dt:number, map:GameMap, crowd:Foe[]) {
+  // A run, not a displacement or a period of invulnerability.
+  walk(h,waypoint,1,226,dt,map,crowd)
+}
+
+export function pursue(e:Foe, hero:Hero, dt:number, map:GameMap, crowd:Foe[], charge?:Point) {
+  const speed=charge?215:e.speed*(e.fury>0?1.19:1)
+  walk(e,charge??hero,charge?4:e.role===1?138:reach(e),speed,dt,map,crowd,hero)
 }

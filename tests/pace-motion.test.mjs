@@ -5,7 +5,7 @@ import {gap,reach} from '../src/core/motion.ts'
 import {freshPace,noteLetter,targetPace,tempo} from '../src/core/pace.ts'
 import {encodeSave,parseSave} from '../src/core/save.ts'
 const seconds=(g,n)=>{while(n>1e-8){const t=Math.min(.25,n);g.update(t);n-=t}}
-const g0=()=>new Game(defaults(),undefined,undefined,24601)
+const g0=()=>new Game(defaults())
 const point=({x,y})=>({x,y})
 
 test('normal movement is bounded at 24, 30, 60 and 144 frames/s, including slow frames',()=>{
@@ -13,7 +13,7 @@ test('normal movement is bounded at 24, 30, 60 and 144 frames/s, including slow 
     for (const stage of [0,1,2,8,16]){
       const g=g0()
       g.legacy.opened=5
-      g.restart(stage/3|0,0,29518)
+      g.restart(stage/3|0)
       g.enter(stage,true)
       const r=g.r,h=r.player
       let time=0,due=0
@@ -30,7 +30,7 @@ test('normal movement is bounded at 24, 30, 60 and 144 frames/s, including slow 
         g.update(dt)
         g.drain()
         time+=dt
-        assert(gap(was,h)<=189*dt+.0001,'unbounded motion')
+        assert(gap(was,h)<=226*dt+.0001,'unbounded motion, including a sidestep')
         for(const e of r.enemies)if(e.health>0)assert(gap(e,h)>reach(e)-2.5)
       }
     }
@@ -58,6 +58,7 @@ test('hard hits and crowd contact never write to the target position',()=>{
 
 test('faster input queues the next pose rather than rewinding a swing',()=>{
   const g=g0(),h=g.r.player
+  g.r.text.word=1 // мать
   g.type(g.expected)
   const length=h.swing
   seconds(g,.078)
@@ -65,6 +66,7 @@ test('faster input queues the next pose rather than rewinding a swing',()=>{
   const middle=h.swing
   assert(middle<length)
   assert.equal(h.queued,1)
+  g.type(g.expected)
   g.type(g.expected)
   assert.equal(h.queued,2)
   assert.equal(h.swing,middle)
@@ -114,7 +116,7 @@ test('a completed passage ends a wave, preserves the next sentence, and advances
   for (const stage of [0,1,4,10,16]){
     g.enter(stage,true)
     const r=g.r
-    while(r.text.scene===0){
+    while(r.text.scene===0 && r.phase!=='fallen'){
       g.type(g.expected)
       seconds(g,.082)
     }
@@ -131,14 +133,16 @@ test('a completed passage ends a wave, preserves the next sentence, and advances
   }
 })
 
-test('changing mode before a room can shorten it, changing mode midword keeps the exact position',()=>{
+test('changing mode never cuts passages or alters an active word',()=>{
   const g=g0()
   for(const stage of [0,1,4,9,13]){
+    g.legacy.cleared=stage
+    g.legacy.opened=Math.floor(stage/3)
     g.difficulty('normal')
     g.enter(stage,true)
     const n=g.book.pages
     g.difficulty('story')
-    assert.equal(g.book.pages,n-2)
+    assert.equal(g.book.pages,n)
     assert.equal(g.book.pages,g.map.packs.length)
     g.type(g.expected)
     const r=g.r, before=structuredClone(r.text)
@@ -146,7 +150,7 @@ test('changing mode before a room can shorten it, changing mode midword keeps th
     g.difficulty('nightmare')
     assert.deepEqual(r.text,before)
     assert.equal(g.current,input)
-    assert.equal(g.book.pages,n-2)
+    assert.equal(g.book.pages,n)
     const copy=parseSave(encodeSave(g))
     assert.equal(copy.expected,g.expected)
     assert.deepEqual(copy.map,g.map)
@@ -159,7 +163,7 @@ test('malformed pace, script and motion snapshots fail closed',()=>{
   for (const damage of [
     s=>s.run.pace.rate=-1, s=>s.run.pace.letters=12,s=>s.run.pace.strain=70,
     s=>s.run.camp.level=44,s=>s.run.player.stride=-2,s=>s.run.player.vx=1000,
-    s=>s.run.enemies[0].vy='bad',s=>s.run.text.finish=[1,4],s=>s.legacy.editions[0].key='five',
+    s=>s.run.enemies[0].vy='bad',s=>s.run.text.trial=0,s=>s.legacy.folio[4]=10000,
   ]){
     const altered=JSON.parse(raw)
     damage(altered)
@@ -179,9 +183,9 @@ test('slow, accurate long words build more barrier, even below the speed bonus',
     assert(g.type(g.expected))
     return h.shield
   }
-  const small=barrier(3)
+  const small=barrier(2)
   assert(small>0)
-  barrier(3)
+  g.r.text.word=5
   const large=barrier(6)
   assert(large>small)
 })
@@ -192,6 +196,8 @@ test('a passage adjusts attack timing within tight bounds and never recalculates
   for (const language of ['ru','en']) {
     g.language(language)
     for(let i=0;i<18;i++) {
+      g.legacy.cleared=18
+      g.legacy.opened=6
       g.enter(i,true)
       const {attackTempo}=g.book
       assert(attackTempo>=.94 && attackTempo<=1.055)

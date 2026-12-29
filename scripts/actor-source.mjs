@@ -4,12 +4,12 @@ import sharp from 'sharp'
 import { readdir } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 const root = 'art/actors/raw/'
-export async function inspect(name, grid = /^(hero|boss\d-fall)/.test(name) ? [4, 2] : [4, 3]) {
+export async function inspect(name, grid = /^(hero|boss\d-fall)/.test(name) ? [4, 2] : [4, 3], folder = root) {
   const alpha = name === 'boss4-fall' ? 154 : 82
   const {
     data,
     info: { width: w, height: h },
-  } = await sharp(root + name + '.png')
+  } = await sharp(folder + name + '.png')
     .ensureAlpha()
     .raw()
     .toBuffer({ resolveWithObject: true })

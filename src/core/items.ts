@@ -1,7 +1,5 @@
 import { asset } from '../assets'
 import type { Lang } from '../verses'
-import { clamp, hash, random, shuffled } from './random'
-import type { Edition } from './script'
 
 export type Tier = 0 | 1 | 2 | 3 | 4
 export interface Item { id: number; tier: Tier; rank: number; mark?: number }
@@ -17,18 +15,23 @@ export interface Legacy {
   catalogue: (Item | null)[]
   deaths: number
   topSpeed: number
-  bestCycle: number
   hymn: number
   vows: number
-  editions: (Edition | null)[]
+  // First clear and deepest paragraph read in each of the eighteen scenes.
+  folio: number[]
+  bounty: number[]
+  cleared: number
+  losses: number[]
+  vowsWon: boolean[]
 }
 
 export const newLegacy = (): Legacy => ({
   ash: 0, upgrades: [0, 0, 0, 0], opened: 0, killed: 0, words: 0,
-  best: 0, wins: 0, catalogue: Array(16).fill(null), deaths: 0, topSpeed: 0, bestCycle: 0, hymn: -1, vows: 0,
-  editions: Array(6).fill(null),
+  best: 0, wins: 0, catalogue: Array(16).fill(null), deaths: 0, topSpeed: 0, hymn: -1, vows: 0,
+  folio: Array(18).fill(0), bounty: Array(18).fill(0), cleared: 0,
+  losses: Array(18).fill(0), vowsWon: Array(6).fill(false),
 })
-export const price = (rank: number) => [12, 28, 54, 95, 155][rank] ?? Infinity
+export const price = (rank: number) => [14, 26, 43, 62, 86][rank] ?? Infinity
 export const itemSlot = (item: Item) => item.id >> 2
 export const scrap = (item: Item | null) => item ? [1, 3, 5, 9, 15][item.tier] + item.rank : 0
 export const power = (item: Item) => 1 + .26 * item.tier + .15 * item.rank
@@ -66,7 +69,7 @@ export const names = {
 export const voiceURL = (id: number) => asset('./ui/voice-' + id + '.png')
 export const itemURL = (id: number) => asset('./ui/item-' + id + '.png')
 export const amt = (item: Item) => Math.round(power(item) * [
-  13, 9, 10, 8, 24, 5, 13, 14, 8, 3, 22, 32, 38, 6, 8, 9,
+  13, 9, 10, 8, 24, 5, 10, 14, 7, 1, 20, 24, 30, 5, 6, 2,
 ][item.id])
 
 // Archive only the finest copy found. The archive has no equipment or
@@ -92,8 +95,8 @@ export function inscription(it: Item, lang:Lang) {
   const value=amount(it)
   if(!value) return ''
   const suffix = lang==='ru'
-    ? [' к здоровью','% к урону меча','% к шансу крита',' к барьеру','% к урону длинных слов',' здоровья при звоне']
-    : [' health','% sword damage','% critical chance',' barrier','% long word damage',' health on chime']
+    ? [' к здоровью','% к урону оружия','% к заряду крита',' к барьеру','% к урону длинных слов',' здоровья при звоне']
+    : [' health','% weapon damage','% crit charge',' barrier','% long word damage',' health on chime']
   return '+' + value + suffix[it.mark]
 }
 
@@ -101,15 +104,15 @@ export function inscription(it: Item, lang:Lang) {
 export function describe(item: Item, lang: Lang): string {
   const n = amt(item)
   return (lang === 'ru' ? [
-    '+' + n + '% к урону меча',
+    '+' + n + '% к урону оружия',
     '+' + n + '% к урону. Слова замедляют врагов',
     '+' + n + '% к урону. Слова поджигают цель',
     '+' + n + '% к урону. Слова бьют цепной молнией',
     '+' + n + ' к запасу здоровья',
     '−' + n + '% урона. Возвращает половину удара',
-    '+' + n + '% к урону и лечение за убийства',
+    '+' + n + '% к урону. +1 здоровья за 3 убийства',
     '+' + n + ' к здоровью. Барьер при входе',
-    '+' + n + '% к шансу критического удара',
+    '+' + n + '% к заряду критического удара',
     '+' + n + ' здоровья за каждые 3 точных слова',
     '+' + n + '% к урону быстрых слов',
     '+' + n + '% к урону по раненым врагам',
@@ -118,15 +121,15 @@ export function describe(item: Item, lang: Lang): string {
     'Враги атакуют на ' + n + '% медленнее',
     '+' + n + ' здоровья при звоне. Воскрешает один раз за главу',
   ] : [
-    '+' + n + '% sword damage',
+    '+' + n + '% weapon damage',
     '+' + n + '% damage. Words chill enemies',
     '+' + n + '% damage. Words ignite the target',
     '+' + n + '% damage. Words arc between foes',
     '+' + n + ' maximum health',
     '−' + n + '% damage taken. Returns half of each hit',
-    '+' + n + '% damage and life on kill',
+    '+' + n + '% damage. Heal 1 per 3 kills',
     '+' + n + ' health. Start with a barrier',
-    '+' + n + '% critical chance',
+    '+' + n + '% crit charge',
     '+' + n + ' health every 3 perfect words',
     '+' + n + '% fast word damage',
     '+' + n + '% damage to injured foes',
@@ -143,47 +146,41 @@ export function boost(kit: Kit, id: number) {
 }
 
 export function attributes(kit: Kit, level: number, legacy: Legacy) {
-  const [heart, blade, echo, luck] = legacy.upgrades
+  const [heart, blade, echo, spark] = legacy.upgrades
   const get = (i: number) => boost(kit, i)
   return {
-    health: 100 + 5 * (level - 1) + heart * 8 + get(4) + get(7) + bonus(kit,0),
-    attack: 1 + .056 * (level - 1) + blade * .04 + (amt(kit[0]!) + get(6) + bonus(kit,1)) / 100,
-    shield: 18 + echo * 4 + get(7) + bonus(kit,3),
-    crit: .065 + (get(8) + bonus(kit,2)) / 100 + luck * .018,
+    health: 100 + 3 * (level - 1) + heart * 22 + get(4) + get(7) + bonus(kit,0),
+    attack: (1 + .038 * (level - 1) + (amt(kit[0]!) + get(6) + bonus(kit,1)) / 100) * (1 + blade * .16),
+    shield: 16 + echo * 6 + bonus(kit,3),
+    crit: .065 + (get(8) + bonus(kit,2)) / 100 + spark * .055,
     armour: get(5) / 100,
     bell: get(12) ? 4 : 5,
     time: 1 - get(14) / 100,
-    ward: echo,
+    ward: echo, recovery: heart,
   }
 }
 
-export function starter(biome: number, seed: number): Kit {
-  const kit: Kit = [{ id: 0, tier: 0, rank: 0 }, null, null, null]
-  if (biome > 0) {
-    const rand = random(seed)
-    for (let i = 0; i <= Math.min(3, biome); i++) {
-      kit[i] = { id: (i * 4) + Math.floor(rand() * 4), tier: Math.min(3, Math.ceil(biome * .5)) as Tier, rank: Math.max(0, biome - 1) }
-    }
-  }
-  return kit
+// Weapons, treasure and engravings have fixed places in the story.
+export function starter(biome: number): Kit {
+  const ids=[
+    [0], [1,4,8], [2,5,8,12], [2,6,9,12], [3,5,9,13], [3,6,11,14],
+  ][biome]
+  return [0,1,2,3].map(i=>ids[i]===undefined ? null :
+    {id:ids[i],tier:Math.min(3,Math.floor((biome+1)/2)) as Tier,rank:Math.max(0,biome-1)})
 }
 
-export function rewards(seed: number, stage: number, kit: Kit, precision: number, cycle: number, fortune: number) {
-  const roll = random(hash(seed + stage * 10003 + 4269 + cycle))
-  const biome = Math.floor(stage / 3)
-  const boss = stage % 3 === 2
-  const pool = shuffled([0, 1, 2, 3], roll)
-  const empty = pool.find(s => !kit[s])
-  if (empty !== undefined) pool.unshift(...pool.splice(pool.indexOf(empty), 1))
-  if (stage === 0 && !cycle) pool.splice(1, pool.length - 1, 0)
-  return pool.slice(0, 2).map((slot, index) => {
-    const candidates = [0, 1, 2, 3].map(i => slot * 4 + i).filter(id => id !== kit[slot]?.id)
-    const id = candidates[Math.floor(roll() * candidates.length)]
-    const score = roll() + (boss ? .16 : 0) + biome * .036 + (precision >= .96 ? .055 : 0) + Math.min(.09, cycle * .02) + fortune * .012
-    const t = score >= 1.08 ? 4 : score >= .91 ? 3 : score >= .58 ? 2 : score >= .23 ? 1 : 0
-    const tier = clamp(Math.max(t, !index && boss ? 2 : 0), 0, 4) as Tier
-    const it: Item = { id, tier, rank: biome + (boss ? 1 : 0) }
-    if(tier>=3) it.mark=hash(seed+stage*1641+id+cycle*17)%engraving.length
-    return it
-  })
+const treasure: Record<number, [number,number,Tier]> = {
+  0:[4,1,1], 2:[8,12,2], 3:[6,0,2], 5:[9,14,2],
+  6:[2,5,2], 8:[11,13,3], 9:[7,3,3], 11:[10,15,3],
+  12:[1,6,3], 14:[12,8,4], 15:[3,5,4],
+}
+export function rewards(stage:number): Item[] {
+  const [left,right,tier]=treasure[stage]
+  const rank=Math.floor(stage/3)+(stage%3===2?1:0)
+  return [left,right].map((id,i)=>({
+    id, tier, rank, ...(tier>=3 ? {mark:(stage+i*3)%engraving.length}:{}),
+  }))
+}
+export function forgeCost(upgrades:number[]) {
+  return upgrades.reduce((sum,n)=>sum+Array.from({length:n},(_,i)=>price(i)).reduce((a,b)=>a+b,0),0)
 }

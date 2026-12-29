@@ -21,7 +21,7 @@ const open=async lang=>{
   if(lang==='en')await page.click('#btn-lang')
   return page
 }
-const read=page=>page.evaluate(()=>JSON.parse(localStorage.getItem('vesperfall.save.2')))
+const read=page=>page.evaluate(()=>JSON.parse(localStorage.getItem('vesperfall.campaign.1')))
 const act=(page,action)=>page.click('.panel [data-action="'+action+'"]')
 const shot=async(page,name)=>{await page.waitForTimeout(320);await page.screenshot({path:path.join(out,name+'.png')})}
 const choose=async(page,name,buffer)=>{
@@ -39,7 +39,7 @@ const download=async page=>{
 }
 try{
   const first=await open('en')
-  await first.keyboard.type('my swor')
+  await first.keyboard.type('i got s')
   await files(first)
   const data=await download(first)
   const saved=JSON.parse(data.toString('utf8'))
@@ -75,7 +75,7 @@ try{
   assert.equal((await read(second)).options.difficulty,'nightmare')
   await second.keyboard.press('Escape')
   await second.keyboard.press('Escape')
-  await second.keyboard.press('d')
+  await second.keyboard.press('e')
   await second.keyboard.press('Escape')
   assert.equal((await read(second)).run.stats.chars,8)
   await second.keyboard.press('Escape')
@@ -98,11 +98,9 @@ try{
   assert.equal(after.run.player.hp,100)
   assert.equal(after.options.lang,'en')
   assert.equal(after.options.difficulty,'nightmare')
-  const updated=structuredClone(loss.legacy)
-  updated.editions[0].visit++
-  assert.deepEqual(after.legacy,updated)
-  assert.ok(!(await second.locator('#sentence').textContent()).startsWith('my sword recalls'))
-  await second.keyboard.press(await second.locator('.cursor').textContent())
+  assert.deepEqual(after.legacy,loss.legacy)
+  assert.ok((await second.locator('#sentence').textContent()).startsWith('I got seven pennies'))
+  await second.keyboard.press((await second.locator('.cursor').textContent()).toLowerCase())
   await second.keyboard.press('Escape')
   assert.equal((await read(second)).run.stats.chars,1)
   const report={browser:driver.name(),bytes:data.length,foreignFileRejected:true,transfer:saved.run.stats.chars,restored:true,

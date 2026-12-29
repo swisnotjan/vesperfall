@@ -1,8 +1,8 @@
 import type { Game } from '../core/game'
-import { accuracy, avgCpm } from '../core/game'
+import { accuracy, avgCpm, localCpm } from '../core/game'
 import { colors, describe, inscription, itemSlot, itemURL, names, price, slots, rarity, voiceURL, type Item } from '../core/items'
-import { verses } from '../verses'
-import { letters } from '../letters'
+import { heroArt, locationName, players, protagonist, sceneArt, verses } from '../verses'
+import { storyPages } from '../core/script'
 import { asset } from '../assets'
 import { HALLS } from '../core/map'
 import { $ } from './hud'
@@ -30,6 +30,7 @@ export class Overlay {
   private leaf=0
   incoming?:Game
   constructor(public sim:Game){}
+  get pages(){return this.sim.legacy.folio.map((lines,i)=>lines?i:-1).filter(i=>i>=0)}
   get lang(){return this.sim.options.lang}
   get s(){return ui[this.lang]}
   get active() { return !!this.pane }
@@ -41,8 +42,7 @@ export class Overlay {
   }
   go(pane:Pane, newSession=false) {
     if(pane==='letters'){
-      if(!this.sim.voices)return
-      this.leaf=this.sim.voices-1
+      this.leaf=this.sim.legacy.folio[this.sim.r.stage] ? this.sim.r.stage : this.pages.at(-1)??0
     }
     if (pane!=='restore') this.incoming=undefined
     if (!pane || pane === 'pause' || pane === this.result) this.trail.length=0
@@ -52,6 +52,7 @@ export class Overlay {
     if(pane===this.result && pane && newSession) this.boundary=performance.now()+270
     else this.boundary=0
     if(pane==='archive') this.selected=this.entry
+    if(pane==='again')this.selected=Math.min(5,this.sim.biome)
     if (pane && document.activeElement===$('touchkeys')) $('touchkeys').blur()
     this.render()
   }
@@ -87,6 +88,10 @@ export class Overlay {
       </div></div>`
     node.querySelector('h1')?.setAttribute('id','modalHeading')
     this.select(this.selected,false)
+    if(this.pane==='letters' && this.leaf===this.sim.r.stage && this.sim.r.phase==='fight') {
+      const area=node.querySelector('.reading')!
+      area.scrollTop=area.scrollHeight
+    }
     if(this.pane==='loot') {
       this.choices().forEach((el,i)=>el.addEventListener('pointerenter',()=>{
         if(this.pane==='loot' && !this.waiting)this.select(i,false)
@@ -111,6 +116,15 @@ export class Overlay {
     const k=e.key
     if(this.waiting)return ''
     if(k==='Escape')return 'back'
+    if(k==='F2')return this.pane==='letters'?'back':this.pane==='files'?'':'letters'
+    if(k==='4' && ['pause','bag','loot','fallen','victory'].includes(this.pane))return 'forge'
+    if(this.pane==='forge' && /^[1234]$/.test(k))return 'buy-'+(Number(k)-1)
+    if(this.pane==='letters' && ['ArrowDown','ArrowUp','PageDown','PageUp','Home','End'].includes(k)){
+      const text=document.querySelector<HTMLElement>('.reading')!
+      const jump=k.startsWith('Page')?text.clientHeight*.8:60
+      text.scrollTop=k==='Home'?0:k==='End'?text.scrollHeight:text.scrollTop+jump*(k.endsWith('Up')?-1:1)
+      return ''
+    }
     if(this.pane==='letters' && (k==='ArrowLeft'||k==='ArrowRight')){
       this.turnLetter(k==='ArrowLeft'?-1:1)
       return ''
@@ -143,8 +157,9 @@ export class Overlay {
   }
 
   turnLetter(by:number) {
-    if(this.pane!=='letters'||this.sim.voices<2)return
-    this.leaf=(this.leaf+by+this.sim.voices)%this.sim.voices
+    const pages=this.pages
+    if(this.pane!=='letters'||pages.length<2)return
+    this.leaf=pages[(pages.indexOf(this.leaf)+by+pages.length)%pages.length]
     this.selected=0
     this.render()
   }
@@ -196,26 +211,29 @@ export class Overlay {
     const {sim,lang,s}=this
     const {options:opt,r,legacy:l,a}=sim
     const ch=verses[lang][sim.biome]
+    const who=players[lang][sim.hero]
+    const endLine=sim.book.source.at(-1)!.at(-1)!.copy
+    const toast=players[lang][sim.hero+1]
+    const enough=l.upgrades.some(n=>l.ash>=price(n))
     const balance=currency(l.ash)
     const page=(name:string)=>title(name)
     const back=btn('back',s.back,'quiet','Esc')
-    const smallForge=btn('forge',actionIcon('ash',s.smith)+' '+balance,'quiet')
+    const smallForge=btn('forge',actionIcon('ash',s.smith)+' '+balance,'quiet'+(enough?' hot':''),'4')
     const stats=`<div class="numbers">${stat(s.time,formatTime(r.stats.time))}${stat(s.words,r.stats.words)}${stat(s.speed,avgCpm(r))}${stat(s.precision,r.stats.chars?Math.round(accuracy(r)*100)+'%':'—')}${stat(s.kills,r.stats.kills)}</div>`
-    const sceneName= `<p class="kicker">${s.chapter} ${roman[sim.biome]} · ${ch.name}</p>`
-    const omen=sim.map.omen && s.omens[sim.map.omen]
-    const rule=omen?`<p class="copy omen"><b>${s.cycle} ${r.cycle+1} · ${omen[0]}</b> ${omen[2]}</p>`:''
+    const sceneName=`<p class="kicker">${who.name} · ${who.title} · ${ch.name}</p>`
     switch(this.pane) {
-      case 'pause':return page(s.pause)+sceneName+rule+stats+`
+      case 'pause':return page(s.pause)+sceneName+stats+`
         <div class="menu-list">
           ${btn('resume',actionIcon('play',s.resume),'main','Esc')}
           ${btn('bag',actionIcon('bag',s.bag),'','Tab')}
-          ${btn('forge',actionIcon('ash',s.smith)+balance)}
+          ${btn('forge',actionIcon('ash',s.smith)+balance,'','4')}
+          ${btn('letters',actionIcon('book',s.read),'','F2')}
           ${btn('settings',actionIcon('sound',s.settings))}
           ${btn('help',actionIcon('book',s.how))}
         </div>
         ${btn('again',s.newRun,'quiet')}
         <p class="footnote">${$('warn').hidden?s.save:s.nosave}</p>`
-      case 'bag':return page(s.bag)+`<div class="numbers">
+      case 'bag':return page(who.name)+`<div class="gift"><img src="${asset(heroArt(r.stage)+'.png')}" alt=""><p><b>${who.role} · ${who.power}</b> ${who.skill}</p></div><div class="numbers">
         ${stat(s.level,r.level)}${stat(s.hp,a.health)}${stat(s.power,Math.round(a.attack*100)+'%')}
         ${stat(s.chance,Math.round(a.crit*100)+'%')}</div>
         <div class="kits">${r.kit.map((it,i)=>this.gearCard(it,i)).join('')}</div>
@@ -223,28 +241,34 @@ export class Overlay {
         <div class="row-btn bag-actions">${back}${btn('archive',actionIcon('book',s.log),'quiet')}${smallForge}</div>`
       case 'archive':return page(s.log)+`<div class="numbers small">
         ${stat(s.collection,l.catalogue.filter(Boolean).length+'/16')}${stat(s.vows,l.vows)}
-        ${stat(s.victories,l.wins)}${stat(s.bestRound,l.bestCycle||'—')}</div>
+        ${stat(s.victories,l.wins)}${stat(s.bestRound,l.cleared+'/18')}</div>
         <div class="codex">${l.catalogue.map((it,i)=>{
           const iconOnly='<img alt="" class="item" draggable="false" src="'+itemURL(i)+'">'
           const name=it ? names[lang][i] : s.undiscovered
           const t=it?colors[it.tier]:'#57463f'
           return `<button style="--tier:${t}" class="${it?'known':'unknown'}" data-action="read-${i}" aria-label="${name}" title="${name}">${iconOnly}</button>`
         }).join('')}</div>
-        <div id="record" aria-live="polite"></div>`+(sim.voices?`<div class="row-btn">${back}${btn('letters',actionIcon('book',s.letters),'quiet')}</div>`:back)
+        <div id="record" aria-live="polite"></div>`+(this.pages.length?`<div class="row-btn">${back}${btn('letters',actionIcon('book',s.letters),'quiet','F2')}</div>`:back)
       case 'letters':{
-        const n=this.leaf
-        const caption=roman[n]+' · '+s.voiceNames[n]
-        const arrow=(direction:'left'|'right',label:string)=>sim.voices>1
+        const n=this.leaf,b=Math.floor(n/3),story=players[lang][protagonist(n)]
+        const prose=storyPages(lang,n)
+        const caption=story.name+' · '+story.title+' · '+locationName(lang,n)
+        const reveal=l.folio[n]
+        const art=reveal>=prose.flat().length ? sceneArt(n) : './world/'+HALLS[b]+'.webp'
+        const arrow=(direction:'left'|'right',label:string)=>this.pages.length>1
           ? `<button data-action="leaf-${direction}" aria-label="${label}" class="pageTurn ${direction}">${icon('arrow')}</button>`
           : '<i></i>'
-        return page(s.letters)+`<article class="letterPage" aria-live="polite">
-          <div class="letterArt">
-            <img class="landscape" src="${asset('./world/'+HALLS[n]+'.webp')}" alt="" draggable="false">
-            <img class="seal" src="${voiceURL(n)}" alt="" draggable="false">
-          </div>
-          <div class="leafTitle">${arrow('left',s.previousLetter)}<b>${caption}</b>${arrow('right',s.nextLetter)}</div>
-          ${letters[lang][n].map(line=>'<p>'+line+'</p>').join('')}
-        </article>${back}`
+        const content=prose.map(paragraph=>{
+          const lines=paragraph.filter(line=>line.number<reveal)
+          return !lines.length?'':'<p>'+lines.map(({copy,tone})=>
+            (copy.startsWith('—')||copy.startsWith('“')?'<br>':'')+'<span class="'+tone+'">'+copy+'</span>').join(' ').replace(/^<br>/,'')+'</p>'
+        }).join('')
+        return `<h1 class="leafTitle">${arrow('left',s.previousLetter)}<b>${caption}</b>${arrow('right',s.nextLetter)}</h1>
+          <article class="reading" aria-live="polite">
+            <img class="folioArt" src="${asset(art)}" alt="" draggable="false">
+            <div class="prose">${content || '<p>'+s.readHint+'</p>'}</div>
+            <b class="folioEnd">${reveal>=prose.flat().length?icon('spark'):'···'}</b>
+          </article><div class="row-btn">${back}<span class="leafCount">${Math.max(1,this.pages.indexOf(n)+1)} / ${Math.max(1,this.pages.length)}</span></div>`
       }
       case 'voices':return page(s.voices)+`<p class="copy">${s.tuning}</p>
         <div class="kits">${Array.from({ length:sim.voices },(_,i)=>this.voiceCard(i)).join('')}</div>
@@ -256,11 +280,13 @@ export class Overlay {
           const buyable=l.ash>=cost
           return `<button class="forgeBuy ${buyable?'can':''}" data-action="buy-${i}" ${buyable?'':'disabled'}>
             ${icon((['heart','sword','shield','spark'] as const)[i])}
-            <span class="passive"><b>${s.forgeNames[i]} <span>${Array.from({length:5},(_,j)=>diamond(j<v?'lit':'')).join('')}</span></b>
+            <span class="passive"><b>${keycap(String(i+1))} ${s.forgeNames[i]} <span>${Array.from({length:5},(_,j)=>diamond(j<v?'lit':'')).join('')}</span></b>
             <small>${s.forgeText[i]}</small></span>
             <span class="buyCost">${v===5?s.max:currency(cost)}</span></button>`
         }).join('')}</div>
-        <div class="numbers small">${stat(s.best,l.best)}${stat(s.bestSpeed,l.topSpeed)}${stat(s.kills,l.killed)}${stat(s.words,l.words)}</div>${back}`
+        <div class="numbers small">${stat(s.hp,a.health)}${stat(s.power,Math.round(a.attack*100)+'%')}${stat(s.ward,a.shield)}${stat(s.chance,Math.round(a.crit*1000)/10+'%')}</div>
+        <p class="footnote">${sim.canRefund?s.refundHint:s.forgeAtRest}</p>
+        <div class="row-btn">${back}${sim.canRefund?btn('refund',s.resetSmith,'quiet'):''}</div>`
       case 'help':return page(s.how)+`<div class="guide">${s.guide.map(([name,desc])=>`<p><b>${name}</b>${desc}</p>`).join('')}</div>`+back
       case 'settings': {
         const toggle=(setting: 'muted'|'reduced'|'numbers'|'strict',label:string) =>
@@ -289,29 +315,60 @@ export class Overlay {
           ${btn('download',s.exportSave,'quiet')}
           <div class="row-btn">${back}${btn('apply-save',s.load,'main')}</div>`
       }
-      case 'loot':return sceneName+page(sim.chamber===2?s.voiceNames[sim.biome]:s.choose)+
-        (sim.chamber===2?`<p class="copy epilogue">${ch.outro}</p>
-          <div class="rewardVoice" style="--tier:${tints[sim.biome]}"><img src="${voiceURL(sim.biome)}" alt="">${s.voiceText[sim.biome]}</div>`:'')+
-        `<div class="offers">${r.offers.map((it,i)=>this.lootCard(it,i)).join('')}</div>
-        ${btn('loot-2',s.salvage+' '+currency(sim.lootValue(2))+' <span class="heal">+24 '+s.salve+'</span>','scrap','3')}
-        <p class="footnote explain">${s.swapNote}</p>`
-      case 'fallen':
-      case 'victory': {
-        const win=this.pane==='victory'
-        return `<img class="endItem" alt="" src="${win?voiceURL(5):itemURL(0)}">`+
-          page(win?s.win:s.lose)+`<p class="copy epilogue">${win?ch.outro:s.deathNote}</p>`+ (win?`<div class="rewardVoice" style="--tier:${tints[5]}">${s.voiceNames[5]} · ${s.voiceText[5]}</div>`:'')+sceneName+stats+
-          `<div class="numbers small">${stat(s.best,r.stats.best)}${stat(s.gained,r.stats.runes)}${stat(s.cycle,r.cycle+1)}</div>
-          <div class="menu-list">
-          ${btn(win?'cycle':'retry',win?s.harder:s.retry,'main','Enter')}
-          ${!win && opt.difficulty==='normal' && (r.pace.rate<170 || r.pace.strain>=4)?btn('assist',actionIcon('book',s.assist)):''}
-          ${win?'<p class="footnote">'+s.loop+'</p>':''}
-          ${btn('forge',actionIcon('ash',s.smith)+balance)}
-          ${btn('again',s.newRun,'quiet')}</div>`
+      case 'loot': {
+        const last=sim.finale
+        const caption=last ? '<p class="kicker">'+s.nextBook+' '+roman[sim.hero+1]+'</p>' : sceneName
+        const header=last ? page(toast.name+' · '+toast.title) :
+          page(sim.chamber===2?s.voiceNames[sim.biome]:s.choose)
+        return caption+header+
+          (sim.chamber===2?`<div class="rewardVoice" style="--tier:${tints[sim.biome]}">
+          <img src="${voiceURL(sim.biome)}" alt="">${last?s.voiceNames[sim.biome]+' · ':''}${s.voiceText[sim.biome]}</div>`:'')+
+          `<div class="offers">${r.offers.map((it,i)=>this.lootCard(it,i)).join('')}</div>
+          <div class="row-btn bounty">${btn('loot-2',s.salvage+' '+currency(sim.lootValue(2))+' <span class="heal">+24 '+s.salve+'</span>','scrap','3')}${smallForge}</div>
+          <p class="footnote explain">${s.swapNote}</p>`
       }
+      case 'fallen':{
+        const [heart,edge,ward,spark]=l.upgrades
+        const last=localCpm(r)
+        const tempo=last && last<sim.goalCpm
+          ? `${s.lastPace} — ${last} ${s.speed}. ${s.rhythm} — ${sim.goalCpm} ${s.speed}. ${s.restKey}`
+          : s.paceHint
+        const advice=r.cause==='pace' ? tempo :
+          r.cause==='trial' && (edge<5 || spark<5) ? s.powerHint :
+          r.cause==='toll' && r.ringing<sim.tollGoal ? s.tickHint :
+          heart<5 || ward<5 ? s.guardHint : s.streakHint
+        return `<img class="endItem" alt="" src="${asset(heroArt(r.stage)+'.png')}">`+
+          page(s.lose)+sceneName+stats+
+          `<p class="copy epilogue">${advice}</p>
+          ${r.reserve?'<p class="kicker">'+s.reserved+' +'+currency(r.reserve)+'</p>':''}
+          <div class="menu-list">
+            ${btn('retry',sim.checkpoint?s.againFrom:s.retry,'main','Enter')}
+            ${btn('forge',actionIcon('ash',s.smith)+balance,enough?'hot':'','4')}
+            ${opt.difficulty!=='story'?btn('assist',actionIcon('book',s.assist)):''}
+            ${btn('again',s.newRun,'quiet')}
+          </div>`
+      }
+      case 'victory':
+        return `<img class="endItem" alt="" src="${voiceURL(5)}">`+
+          page(s.win)+`<p class="copy epilogue">${endLine}</p>`+stats+
+          `<div class="numbers small">${stat(s.best,r.stats.best)}${stat(s.gained,r.stats.runes)}${stat(s.dodges,r.stats.dodges)}</div>
+          <div class="menu-list">
+            ${btn('letters',actionIcon('book',s.read),'main','F2')}
+            ${btn('again',s.newRun)}
+            ${btn('archive',s.log,'quiet')}
+          </div>`
       case 'again':
-        return page(s.newRun)+`<p class="kicker">${s.checkpoint}</p><div class="chapterList">${verses[lang].map((c,i)=>
-          `<button data-action="chapter-${i}" class="chapter ${i===sim.biome?'here':''}" ${i>l.opened?'disabled':''}>
-          <span>${roman[i]}</span>${i<=l.opened?c.name:'···'}${icon(i<=l.opened?'arrow':'shield')}</button>`).join('')}</div>`+back
+        return page(s.newRun)+`<div class="castGrid">${players[lang].map((story,id)=>{
+          const first=id*2,locked=first>l.opened
+          return `<article class="castPage ${locked?'locked':''} ${id===sim.hero?'chosen':''}">
+            <div class="panelArt"><img src="${asset(heroArt(id*6)+'.webp')}" alt="" draggable="false">
+              <div><small>${s.book} ${roman[id]}</small><b>${story.name}</b></div></div>
+            <div class="bookTitle">${story.title}</div>
+            ${[first,first+1].map(i=>`<button data-action="chapter-${i}" class="chapter ${i===sim.biome?'here':''}" ${i>l.opened?'disabled':''}>
+              <span>${roman[i]}</span>${verses[lang][i].name}${icon(i<=l.opened?'arrow':'shield')}</button>`).join('')}
+            <small>${locked?s.closed+' '+players[lang][id-1].title:story.role+' · '+story.power}</small>
+          </article>`
+        }).join('')}</div><div class="row-btn">${back}${btn('letters',actionIcon('book',s.read),'quiet','F2')}</div>`
       case 'confirm':return page(s.confirm)+`<p class="copy">${s.confirmBody}</p><div class="row-btn">${back}${btn('begin',s.begin,'main')}</div>`
       default:return ''
     }

@@ -1,9 +1,10 @@
-import { ACTORS, actorFrame, type ActorId, type ActorPose } from '../actors'
+import { ACTORS, actorFrame, heroFrame, type ActorId, type ActorPose } from '../actors'
 import { isBoss, type Effect, type Foe, type Game } from '../core/game'
 import { iso, mapX, mapY, type GameMap } from '../core/map'
 import { clamp, lerp } from '../core/random'
 import { diamond, effect, frame, glow, line, oval, pixel, ring, star, tau, type Ctx, type Images } from './draw'
 import { BattleFx } from './effects'
+import { Theatre } from './theatre'
 import { Scenery, weather } from './scenery'
 import type { Prop } from './bridge'
 
@@ -12,6 +13,7 @@ type DrawObject = { depth:number; x:number; foe?:Foe; prop?:Prop }
 export class WorldView {
   scene: Scenery
   fx: BattleFx
+  theatre: Theatre
   current?: GameMap
   cameraX = 0
   cameraY = 0
@@ -22,6 +24,7 @@ export class WorldView {
   constructor(public images: Images, public sim: Game, public footstep: ()=>void) {
     this.scene = new Scenery(images)
     this.fx = new BattleFx(images)
+    this.theatre = new Theatre(images)
   }
   event(e: Effect) {
     this.fx.event(e,this.sim)
@@ -42,7 +45,7 @@ export class WorldView {
         other.age = .075
         return
       }
-      const dx = (id ? 1 : -1) * (10+Math.random()*13) + (other?-22:0)
+      const dx = (id ? 1 : -1) * (10+(id*47+this.fx.serial*7)%13) + (other?-22:0)
       const content=(positive?'+':taken?'−':'')+String(e.value)
       this.labels.push({id,x:e.x+dx,y:e.y*iso-(e.boss?83:42),age:0,life:big?.72:.57,color,big,content})
       if(this.labels.length>24) this.labels.shift()
@@ -89,8 +92,9 @@ export class WorldView {
       pose='run'
       phase=((e?.stride??hero.stride??0)+key*.21)%1
     }
-    const n=actorFrame(id,pose,phase,!e && this.lookAway)
-    const atlas=this.images.actors
+    const who=e?0:this.sim.hero
+    const n=e ? actorFrame(id,pose,phase) : heroFrame(who,pose,phase,this.lookAway)
+    const atlas=this.images[who?'cast':'actors']
     const sizeShadow=boss ? 35 : !e || e.role===2 ? 19 : 14
     g.save()
     if(dead && e) g.globalAlpha = clamp((1-phase)*2.1,0,1)
@@ -108,7 +112,7 @@ export class WorldView {
     oval(g,x,y,sizeShadow,sizeShadow*.34,'#040511a2')
     if(!e && !dead) {
       glow(g,x,y-9,58,43,'#ff9348',.165)
-      glow(g,x-9*face,y-20,31,31,'#af1123',.17)
+      glow(g,x-9*face,y-20,31,31,['#af1123','#1cbbc3','#8e5cbf'][who],.17)
       if(hero.shield>2) {
         const a = clamp(hero.shield/this.sim.a.shield,0,1)
         ring(g,x,y,18,8,'#8dcfff95',.8,-Math.PI/2,tau*a)
@@ -132,7 +136,7 @@ export class WorldView {
     frame(g,atlas,n,x,y-lift,face,size)
     if (blink>0) {
       g.globalAlpha = alpha*clamp(blink*10,0,.91)
-      frame(g,this.images.white,n,x,y-lift,face,size)
+      frame(g,this.images[who?'castMask':'actorsMask'],n,x,y-lift,face,size)
       g.globalAlpha = alpha
     }
     if (!dead && !e) {
@@ -188,6 +192,7 @@ export class WorldView {
     const h = r.player
     const changed = this.current!==map
     if (changed) {
+      this.theatre.enter(g,sim,this.current)
       if(!this.current) fx.sinceEnter=1
       this.current=map
       scene.reset(map)
@@ -248,9 +253,8 @@ export class WorldView {
       }
     }
     fx.above(g,sim)
-    if(r.phase==='clear' && sim.chamber===2) {
-      fx.releaseVoice(g,sim)
-    } else if(r.phase==='clear' && !bridge) {
+    if(sim.coda)fx.releaseVoice(g,sim)
+    if(r.phase==='clear' && sim.chamber===0) {
       const p=clamp((r.clearTime-.21)*3,0,1)
       const x=h.x+h.face*34,y=h.y*iso+14
       g.globalAlpha=p
@@ -274,7 +278,7 @@ export class WorldView {
     g.restore()
     weather(g,map,t,w,height,cx,cy,options.reduced)
     const injury=clamp((.31-h.hp/sim.a.health)*2,0,.46)
-    if (fx.wound>0||injury) {
+    if (!sim.coda && (fx.wound>0||injury)) {
       const alpha=clamp(fx.wound*(options.reduced?.32:1)+injury*(.72+Math.sin(t*4)*.26),0,1)
       g.globalAlpha=alpha
       const edge=g.createRadialGradient(w/2,height/2,36,w/2,height/2,Math.max(w*.6,height*.6))
@@ -292,11 +296,12 @@ export class WorldView {
       g.globalAlpha=1
     }
     const a=clamp(1-fx.sinceEnter*3.1,0,1)
-    if(a>0 && !options.reduced && r.stage>0) {
+    if(a>0 && !options.reduced && r.stage>0 && !this.theatre.active) {
       g.globalAlpha=a
       g.fillStyle='#080817'
       g.fillRect(0,0,w,height)
       g.globalAlpha=1
     }
+    this.theatre.draw(g,sim,dt,t)
   }
 }

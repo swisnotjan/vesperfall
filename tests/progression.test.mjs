@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import { Game, defaults } from '../src/core/game.ts'
 import { itemSlot, newLegacy, price, rewards, scrap, starter, describe, attributes, bonus, inscription, remember, rarity } from '../src/core/items.ts'
 import { loadGame, saveGame, SAVE_KEY, encodeSave, parseSave, MAX_SAVE_BYTES } from '../src/core/save.ts'
-import { random } from '../src/core/random.ts'
 
-const play=(lang='ru',strict=false,seed=423) => new Game({...defaults(),lang,strict},newLegacy(),undefined,seed)
+
+const play=(lang='ru',strict=false) => new Game({...defaults(),lang,strict},newLegacy())
 
 test('rarity agrees with the slot in both equipment and loot',()=>{
   assert.deepEqual([0,5,10,15].map(id=>rarity({id,tier:4},'ru')),['Легендарный','Легендарный','Легендарное','Легендарная'])
@@ -14,7 +14,7 @@ test('rarity agrees with the slot in both equipment and loot',()=>{
 
 test('a change of difficulty also affects the waiting enemies and respects wounds',()=>{
   const game=play()
-  const map=game.map, rng=game.r.rng
+  const map=game.map
   const before=game.r.enemies.map(e=>e.max)
   game.difficulty('nightmare')
   assert.ok(game.r.enemies.every((e,i)=>e.health===e.max && e.max>before[i]))
@@ -27,24 +27,34 @@ test('a change of difficulty also affects the waiting enemies and respects wound
   assert.equal(b.health,0)
   game.language('en')
   assert.equal(game.map,map)
-  assert.equal(game.r.rng,rng)
+  assert(!("rng" in game.r))
 })
 
-test('every guardian relinquishes its own voice once, including after a save',()=>{
+test('the six voices unlock only after the coda and survive a reload',()=>{
+  const game=play()
   for(let stage=2;stage<18;stage+=3) {
-    const game=play()
+    game.legacy.cleared=stage
     game.enter(stage,true)
-    game.r.phase='clear'
-    game.drain()
-    for(let i=0;i<5;i++) game.update(.21)
-    assert.equal(game.drain().filter(e=>e.kind==='wake').length,0)
-    const local=store()
-    saveGame(game,true,local)
-    const resumed=loadGame(local)
-    for(let i=0;i<6;i++)resumed.update(.1)
-    const wakes=resumed.drain().filter(e=>e.kind==='wake')
-    assert.equal(wakes.length,1)
-    assert.equal(wakes[0].tag,['gold','poison','water','fire','ice','blood'][stage/3|0])
+    const b=game.biome
+    const r=game.r
+    r.phase='fight'
+    game.damage(game.boss,game.boss.max,'steel')
+    assert.equal(game.voices,b)
+    for(let i=0;i<8;i++)game.update(.2)
+    assert(game.boss.dead>1)
+    roundtrip(game)
+    r.text.scene=game.book.pages-1
+    while(r.phase==='fight')assert(game.type(game.expected))
+    assert.equal(r.phase,'clear')
+    assert.equal(game.voices,b)
+    assert(!game.skip())
+    const restored=roundtrip(game)
+    for(let i=0;i<4;i++)restored.update(.2)
+    assert(restored.skip())
+    assert(!restored.skip())
+    assert.equal(restored.voices,b+1)
+    assert.equal(restored.voice,b)
+    game.restore(roundtrip(restored))
   }
 })
 const store=()=>{
@@ -85,28 +95,22 @@ function roundtrip(g){
   return copy
 }
 
-test('rewards use different slots, favour unfilled slots and roll all items and tiers',()=>{
-  const ids=new Set(),tiers=new Set()
-  for(let stage=0; stage<=15;stage++) for(let seed=0;seed<128;seed++){
+test('all sixteen items, five rarities and fixed offers in two distinct slots',()=>{
+  const ids=new Set([starter(0)[0].id]),tiers=new Set([0])
+  for(let stage=0;stage<17;stage++){
     if(stage%3===1)continue
-    const kit=starter(0,seed)
-    const a=rewards(seed,stage,kit,.94,0,0)
-    const b=rewards(seed,stage,kit,.99,0,0)
-    assert.deepEqual(a,rewards(seed,stage,kit,.94,0,0))
-    assert.notEqual(itemSlot(a[0]),itemSlot(a[1]))
-    assert(!kit[itemSlot(a[0])])
-    if(stage%3===2)assert(a[0].tier>=2)
-    for (const [j,it] of a.entries()) {
-      ids.add(it.id);tiers.add(it.tier)
-      assert.notEqual(kit[itemSlot(it)]?.id,it.id)
-      assert.equal(b[j].id,it.id)
-      assert(b[j].tier>=it.tier)
+    const items=rewards(stage)
+    assert.deepEqual(items,rewards(stage))
+    assert.notEqual(itemSlot(items[0]),itemSlot(items[1]))
+    for(const it of items){
+      ids.add(it.id)
+      tiers.add(it.tier)
       assert(describe(it,'ru').length && describe(it,'en').length)
+      assert.equal(!!inscription(it,'ru'),it.tier>=3)
     }
   }
-  assert.equal(ids.size,15) // the sixteenth is the equipped starter
+  assert.equal(ids.size,16)
   assert.equal(tiers.size,5)
-  assert(Array.from({length:50},(_,seed)=>rewards(seed,12,starter(4,seed),.95,0,0)).flat().some(q=>q.id===0))
 })
 
 test('salvage and replacement award exactly the value displayed, only once',()=>{
@@ -127,7 +131,7 @@ test('salvage and replacement award exactly the value displayed, only once',()=>
     assert.equal(g.r.stats.runes,ash)
     if(opt===2) {
       assert.deepEqual(kit,old)
-      assert.equal(g.r.player.hp,56)
+      assert.equal(g.r.player.hp,Math.ceil(g.a.health*.74))
     }else {
       assert.deepEqual(kit[itemSlot(offers[opt])],offers[opt])
     }
@@ -149,9 +153,18 @@ test('forge has four permanent paths, five ranks, no credit, and no purchase at 
   g.restart(5)
   assert.equal(g.r.stage,0)
   assert.equal(g.legacy.ash,10)
-  assert.equal(g.a.health,base.health+40)
+  assert.equal(g.a.health,base.health+110)
   assert.equal(g.r.player.hp,g.a.health)
   assert(g.a.crit>base.crit && g.a.attack>base.attack && g.a.shield>base.shield)
+  roundtrip(g)
+  assert(g.refund())
+  assert.equal(g.legacy.ash,cost*4+10)
+  assert.deepEqual(g.a,base)
+  assert(!g.refund())
+  assert(g.upgrade(0))
+  g.type(g.expected)
+  assert(!g.refund())
+  assert.equal(g.legacy.ash,cost*4+10-price(0))
   roundtrip(g)
 })
 
@@ -169,15 +182,15 @@ test('broken current snapshots fall back to the last good room, storage errors a
   ]
   for(const change of changes){
     const altered=JSON.parse(raw)
-    altered.run.seed=99
+    altered.run.stats.words=99
     change(altered)
     memory.setItem(SAVE_KEY,JSON.stringify(altered))
     const result=loadGame(memory)
     if(altered.options.lang===null)assert.equal(result.options.lang,'ru')
-    else assert.equal(result.r.seed,g.r.seed,change.toString())
+    else assert.equal(result.r.stats.words,g.r.stats.words,change.toString())
   }
   memory.setItem(SAVE_KEY,'{"version":2,')
-  assert.equal(loadGame(memory).r.seed,g.r.seed)
+  assert.equal(loadGame(memory).r.stats.words,g.r.stats.words)
   memory.removeItem(SAVE_KEY+'.last')
   assert.equal(loadGame(memory).r.phase,'ready')
   const broken={getItem(){throw Error('disabled')},setItem(){throw Error('quota')}}
@@ -187,11 +200,13 @@ test('broken current snapshots fall back to the last good room, storage errors a
 
 test('in-flight strike, movement and cast resume exactly and remain deterministic',()=>{
   const a=play()
+  a.legacy.cleared=2
   a.enter(2,true)
+  a.boss.pattern=2
   a.type(a.expected)
   a.cast(a.boss)
   a.update(.04)
-  assert(a.r.strikes.length && a.r.threats.length && a.r.player.walking && a.r.player.vx>0)
+  assert(a.r.strikes.length && a.r.threats.length && a.r.player.walking && a.r.player.evade && Math.hypot(a.r.player.vx,a.r.player.vy)>0)
   const b=roundtrip(a)
   for(let frame=0;frame<260;frame++){
     if(frame%10===0){a.type(a.expected);b.type(b.expected)}
@@ -205,71 +220,6 @@ test('in-flight strike, movement and cast resume exactly and remain deterministi
   roundtrip(a)
 })
 
-for (const lang of ['ru','en']) for(const strict of [false,true]) {
-  test('full campaign via keys, save at every phase, cycle and retry · '+lang+(strict?' strict':' optional'),()=>{
-    let g=play(lang,strict,148877)
-    const roll=random(388)
-    const phases=new Set(),stages=new Set(),bosses=new Set()
-    let last='',due=0,offers=0
-    for(let step=0;step<120000;step++) {
-      if(last!==g.r.stage+g.r.phase) {
-        last=g.r.stage+g.r.phase
-        phases.add(g.r.phase);stages.add(g.r.stage)
-        if(g.boss) bosses.add(g.boss.type)
-        g=roundtrip(g)
-      }
-      const r=g.r
-      if(r.phase==='victory')break
-      assert.notEqual(r.phase,'fallen')
-      if(r.phase==='loot'){
-        assert.equal(r.offers.length,2)
-        g.choose(offers++%3)
-        continue
-      }
-      if((r.phase==='fight'||r.phase==='ready')&&due<=step){
-        if(r.phase==='fight'&&roll()<.03) g.type(g.expected==='я'?'ю':'я')
-        assert(g.type(g.expected))
-        due=step+3+Math.floor(roll()*4)
-      }
-      g.update(1/30)
-      g.drain()
-      if(step%231===0)g=roundtrip(g)
-      assert(Number.isFinite(r.player.hp+r.player.x+r.player.y))
-      assert(r.player.hp<=g.a.health && r.player.hp>=0)
-      assert(r.player.shield<=g.a.shield)
-      assert(r.enemies.every(e=>Number.isFinite(e.health+e.x+e.y)))
-    }
-    assert.equal(stages.size,18)
-    assert.equal(phases.size,5)
-    assert.equal(g.r.phase,'victory')
-    assert.equal(offers,11)
-    assert.equal(bosses.size,6)
-    assert.equal(g.r.stats.bosses,6)
-    assert(g.r.stats.kills>280)
-    assert.equal(g.legacy.opened,5)
-    assert.equal(g.voices,6)
-    const level=g.r.level,kit=structuredClone(g.r.kit),earned=g.legacy.ash
-    g.advanceCycle()
-    assert.equal(g.r.cycle,1)
-    assert.equal(g.r.level,level)
-    assert.deepEqual(g.r.kit,kit)
-    assert.equal(g.r.stage,0)
-    assert(g.r.enemies[0].max>play().r.enemies[0].max*1.8)
-    assert.equal(g.r.phase,'ready')
-    roundtrip(g)
-    g.tune(3)
-    g.restart(3,1)
-    assert.equal(g.voice,3)
-    assert.equal(g.r.stage,9)
-    assert.equal(g.r.cycle,1)
-    assert(g.r.level>16)
-    assert.equal(g.legacy.ash,earned)
-    assert.equal(g.r.stats.words,0)
-    roundtrip(g)
-  })
-}
-
-
 test('engravings match displayed values, stack across gear and archive only the finest copy',()=>{
   const legacy=newLegacy()
   for(let mark=0;mark<6;mark++){
@@ -282,7 +232,7 @@ test('engravings match displayed values, stack across gear and archive only the 
     }
     assert.equal(bonus(kit,mark),amount*4)
     if(mark===0)assert.equal(attributes(kit,1,legacy).health,140)
-    if(mark===3)assert.equal(attributes(kit,1,legacy).shield,42)
+    if(mark===3)assert.equal(attributes(kit,1,legacy).shield,40)
     if(mark===2)assert.equal(Math.round(attributes(kit,1,legacy).crit*1000),185)
   }
   const found={id:6,tier:4,rank:1,mark:3}
@@ -297,29 +247,28 @@ test('engravings match displayed values, stack across gear and archive only the 
   roundtrip(g)
 })
 
-test('causeway vows never block progress and pay exactly once',()=>{
-  const g=play('en')
-  for(const kind of ['chain','precise','swift']){
-    g.enter(1,true)
-    const r=g.r
-    r.vow={kind,goal:3,count:0}
-    const typeOne=()=>{ for(const k of g.current) g.type(k) }
-    typeOne()
-    assert.equal(r.vow.count,1)
-    g.type(g.expected==='z'?'x':'z')
-    assert.equal(r.vow.count,kind==='chain'?0:1)
-    const balance=g.legacy.ash
-    const completed=g.legacy.vows
-    for(let i=0;i<14;i++)typeOne()
-    assert.equal(r.vow.count,3)
-    assert.equal(g.legacy.ash,balance+6)
-    assert.equal(g.legacy.vows,completed+1)
-    assert.equal(g.drain().filter(e=>e.kind==='vow').length,1)
-    roundtrip(g)
-    g.enter(2,true)
+test('causeway vows are optional, only pay once, and survive the next attempt',()=>{
+  for(const [chapter,kind] of ['chain','precise','precise','chain','swift','chain'].entries()){
+    const g=play('en')
+    g.legacy.cleared=chapter*3+1
+    g.legacy.opened=chapter
+    for(let repeat=0;repeat<2;repeat++){
+      g.enter(chapter*3+1,true)
+      const r=g.r
+      assert.equal(r.vow.kind,kind)
+      const balance=g.legacy.ash
+      for(let i=0;i<25;i++){
+        for(const k of g.current)g.type(k)
+      }
+      assert.equal(r.vow.count,r.vow.goal)
+      assert.equal(g.legacy.ash,balance+(repeat?0:6+chapter*2))
+      assert.equal(g.drain().filter(e=>e.kind==='vow').length,1)
+      roundtrip(g)
+    }
+    g.difficulty('story')
+    g.enter(chapter*3+1,true)
+    assert.notEqual(g.r.vow.kind,'swift')
+    g.enter(chapter*3+2,true)
     assert.equal(g.r.vow,undefined)
   }
-  g.options.difficulty='story'
-  g.r.bestCpm=320
-  for(let i=0;i<40;i++){g.r.seed=i;g.enter(1,true);assert.notEqual(g.r.vow.kind,'swift')}
 })

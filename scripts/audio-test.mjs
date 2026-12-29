@@ -23,7 +23,7 @@ const total = Object.values(index.takes).flat().reduce((end, [a, len]) => {
 
 // Exercise the real event stream at ordinary and high typing speeds.
 const { Game, defaults } = await tsImport('../src/core/game.ts', import.meta.url)
-const game = new Game(undefined, undefined, undefined, 101)
+const game = new Game()
 const trace = []
 let typeAt = 12
 for (let frame = 0; frame < 60 * 15; frame++) {
@@ -202,6 +202,22 @@ async function run(browserType) {
     for (const track of tracks) assert(track.lead >= 0 && track.tail >= 0 && track.time >= 24, track.name)
     await page.waitForTimeout(1250)
     assert(await page.evaluate(() => sound.musicBed.current.name === 'boss' && sound.fieldBed.current.name === 'water' && rms() > .0001))
+    // Measure both buses in the final paragraph and again after the curtain.
+    const mix=await page.evaluate(async () => {
+      const read=()=>[sound.score.gain.value,sound.field.gain.value]
+      const samples=[read()]
+      for(const depth of [1,2,0]){
+        sound.scene(2,false,depth)
+        const time=sound.ctx.currentTime
+        while(sound.ctx.currentTime-time<1.6)await new Promise(r=>setTimeout(r,36))
+        samples.push(read())
+      }
+      return samples
+    })
+    for(const channel of [0,1]){
+      assert(mix[0][channel]>mix[1][channel] && mix[1][channel]>mix[2][channel])
+      assert(Math.abs(mix[0][channel]-mix[3][channel])<.025)
+    }
     assert.deepEqual([...fetched].sort(), [...allowed].sort())
     // Missing files must leave other channels audible without refetching on every key.
     let badBank = 0, badTrack = 0

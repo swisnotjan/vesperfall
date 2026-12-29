@@ -1,10 +1,8 @@
-import { clamp, hash, lerp, random, shuffled, xy, type Point } from './random'
+import { clamp, hash, lerp, xy, type Point } from './random'
 
 export const BIOMES = ['abbey', 'wickwood', 'crypt', 'forge', 'rime', 'cathedral']
 export const HALLS = ['cloister','cause','wharf','mill','observatory','organs']
 export const BOSSES = ['abbot', 'stag', 'leviathan', 'smith', 'queen', 'seraph'] as const
-export const OMENS = ['toll','hunger','storm','cinder','glass','hunt'] as const
-export type Omen = typeof OMENS[number]
 export const MOBS = [
   ['skeleton', 'cultist', 'guard'],
   ['wolf', 'wisp', 'thorn'],
@@ -25,50 +23,44 @@ export interface GameMap {
   mirror: boolean
   nodes: RoadNode[]
   packs: number[]
-  threat: number
   variant: number
   alternate: boolean
-  omen?: Omen
 }
 
-export const stretches=(biome:number,short=false)=>(short?2:4)+Math.floor(biome/2)
-export function buildMap(seed: number, stage: number, cycle = 0, short=false): GameMap {
-  const biome = Math.floor(stage / 3), room = stage % 3
-  const key = hash(seed + stage * 5377 + cycle * 619)
-  const roll = random(key)
+// Distances in half-tiles. Sign is the direction of the climb. Each
+// landing is paired with one paragraph. Nothing is re-rolled on a retry.
+const roads = [
+  [-11, 10, 11],
+  [10, -11, 9, -12],
+  [-10, -12, 12, 11],
+  [12, -9, -11, 10],
+  [10, -11, 10, -10, -12],
+  [-12, 10, 12, -11, 10],
+]
+const formations = [
+  [[3,3,4,4], [3,4,4,5]],
+  [[3,4,4,5,5], [4,5,5,5,6]],
+  [[4,4,5,5,6], [4,5,6,6,7]],
+  [[4,5,5,6,6], [5,6,6,7,7]],
+  [[4,5,5,6,6,7], [5,6,6,7,7,8]],
+  [[5,5,6,6,7,8], [6,6,7,7,8,9]],
+]
+export function buildMap(stage: number): GameMap {
+  const biome=Math.floor(stage/3), room=stage%3
   const nodes: RoadNode[] = []
-  const packs: number[] = []
-  const count = stretches(biome,short)
-  const threat = Math.min(7, cycle)
-  let dir = roll() > .5 ? 1 : -1
-  let x = 0, y = 0
-  if (room === 1) {
-    for (let i = 0; i < count; i++) {
-      const turn = (i === 1 || i === count - 2 || roll() < .4)
-      nodes.push({ x, y, style: Math.floor(roll() * 3), width: 5 + Math.floor(roll() * 3) })
-      packs.push(3 + Math.floor((biome + i + threat) * .48))
-      if (turn) dir *= -1
-      const length = (9 + Math.floor(roll() * 5)) * 32
-      x += length
-      y += dir * length * .5 / iso
+  const packs=room===2 ? [1] : [...formations[biome][room]]
+  let x=0,y=0
+  if(room===1){
+    for(let i=0;i<packs.length;i++){
+      const leg=roads[biome][i]??0
+      nodes.push({x,y,style:(biome+i*2)%3,width:[7,6,5,6][(i+biome)%4]})
+      x+=Math.abs(leg)*32
+      y+=leg*16/iso
     }
-  } else {
-    nodes.push({ x, y, style: 0, width: 10 })
-    if (!room) {
-      // The room always builds up to a dense last pack.
-      for (let i = 0; i < count; i++) {
-        packs.push(3 + Math.floor((biome + i + threat) * .48))
-      }
-    } else packs.push(1)
-  }
-  // A new campaign opens in the abbey, the survivor's first return in the
-  // scriptorium. Other provinces alternate freely with each world seed.
-  const alternate = room===0 && (stage===0 ? cycle%2===1 : hash(key ^ 0xbef6435d)%2===1)
-  // Each higher cycle visits all six omens. Independent of encounter rolls,
-  // the same deal lasts through the hall, crossing and guardian.
-  const omen=cycle ? shuffled([...OMENS],random(hash(seed+cycle*7639)))[biome] : undefined
-  return { seed: key, biome, room, nodes, packs, threat, alternate, omen,
-    mirror: stage > 0 && roll() < .5, variant: Math.floor(roll() * 3) }
+  }else nodes.push({x,y,style:0,width:10})
+  return {seed:hash(713+stage*601),biome,room,nodes,packs,
+    alternate:room===0 && [2,4].includes(biome),
+    mirror:[3,8,11,15].includes(stage),variant:[0,1,1,0,2,0][biome]}
 }
 
 // Each span follows an axis of the isometric grid. The same height profile
@@ -112,11 +104,11 @@ export function constrain(map: GameMap, p: Point, hero = false) {
     return p
   }
   let x = map.mirror ? -p.x : p.x
-  const limit = hero ? 160 : 245
+  const limit = hero ? (map.room===2?211:160) : 245
   x = clamp(x, -limit, limit)
   const angled = map.biome===1 || map.biome===5 && !map.alternate
   const dy = angled && !map.room ? -.19*x : 0
-  const radius = (hero ? 63 : 85) * Math.sqrt(1 - (x / (limit + 24)) ** 2)
+  const radius = (hero ? (map.room===2?82:63) : 85) * Math.sqrt(1 - (x / (limit + 24)) ** 2)
   p.y = clamp(p.y, (dy - radius) / iso, (dy + radius) / iso)
   p.x = map.mirror ? -x : x
   return p

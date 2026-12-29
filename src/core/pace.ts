@@ -34,13 +34,13 @@ export function noteLetter(p:Pace, now:number, goal:number) {
 }
 
 export function targetPace(p:Pace,mode:Difficulty,area:number) {
-  const minimum=mode==='story' ? 32+2*area : mode==='nightmare' ? 235+10*area : 90+6*area
-  const factor=mode==='story'?.54:mode==='nightmare'?.85:.73
+  const minimum=mode==='story' ? 32+2*area : mode==='nightmare' ? 235+10*area : [63,71,84,100,115,130][area]
+  const factor=mode==='story'?.54:mode==='nightmare'?.85:.73+area*.018
   return Math.round(Math.max(minimum,p.rate*factor))
 }
 
 export function tempo(p:Pace,mode:Difficulty,area:number) {
-  const floor=mode==='story'?45:mode==='nightmare'?230:104+area*4
+  const floor=mode==='story'?45:mode==='nightmare'?230:68+area*12
   const rate=Math.max(floor,p.rate||floor)
   const skilled=clamp((rate-180)/310,0,1)
   const base=mode==='story' ? .00397 : mode==='nightmare' ? .00467+skilled*.00019 : .00426+skilled*.00058

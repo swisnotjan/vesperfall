@@ -1,6 +1,6 @@
-/** Record only the game tab in a fresh, offline Chromium profile.
- * Feed the final, post-limiter music and effects to MediaRecorder and pair them
- * with the same page's presentation timestamps. No system audio or desktop input.
+/** Capture only an offline Chromium tab. Every excerpt starts at a save
+ * reached with the game engine. Images come from CDP, audio from the final
+ * Web Audio bus. No desktop capture, UI replacement or change to game time.
  */
 import {chromium} from 'playwright'
 import {pathToFileURL} from 'node:url'
@@ -10,19 +10,43 @@ import {writeFile,mkdir} from 'node:fs/promises'
 import {once} from 'node:events'
 import {performance} from 'node:perf_hooks'
 import assert from 'node:assert/strict'
-const folder=resolve('qa/capture'+(process.argv.includes('second')?'-second':''))
+import {encodeSave,parseSave,SAVE_KEY} from '../src/core/save.ts'
+import {simulate} from './simulate.mjs'
+import {clips} from './reel.mjs'
+
+const folder=resolve('qa/reel')
 await mkdir(folder,{recursive:true})
-const aim=+process.argv[2]||166
-const out=resolve(folder,'chapter.mp4')
-const audio=resolve(folder,'master.webm')
 const url=pathToFileURL(resolve('Vesperfall.html')).href
-const frames=[],events=[],errors=[]
-let take
-const browser=await chromium.launch({args:['--enable-unsafe-swiftshader']})
-try{
+const selection=process.argv.slice(2).filter(s=>!s.startsWith('--'))
+const scenes=clips.filter(s=>!selection.length||selection.includes(s.id))
+assert(scenes.length)
+const starts=new Map()
+function keep(g){
+  const r=g.r
+  if(r.phase==='fallen'||r.phase==='victory'||r.phase==='clear')return
+  for(const s of scenes){
+    if(starts.has(s.id)||r.stage!==s.stage)continue
+    if(s.loot?r.phase!=='loot':s.line?r.phase!=='fight'||g.book.line(r.text).number!==s.line||r.text.word||r.text.char:r.phase!=='ready')continue
+    const raw=encodeSave(g)
+    assert(parseSave(raw),'invalid save at '+s.id)
+    starts.set(s.id,raw)
+  }
+}
+simulate({lang:'ru',strategy:'balanced',gear:'first',difficulty:'normal',cpm:360,accuracy:.978,seed:1706,
+  retries:3,spaces:false,quiet:true,onStage:keep,onTick:g=>{if(g.r.phase==='loot')keep(g)},onKey:keep})
+for(const s of scenes)assert(starts.has(s.id),'unreached clip '+s.id)
+
+const native="\x60qwertyuiop[]asdfghjkl;'zxcvbnm,."
+const ru='ёйцукенгшщзхъфывапролджэячсмитьбю'
+const graphics=process.argv.includes('--cpu')?['--disable-webgl']:process.argv.includes('--gpu')?
+  ['--enable-gpu',...(process.platform==='win32'?['--use-angle=d3d11']:[])]:['--enable-unsafe-swiftshader']
+const browser=await chromium.launch({args:graphics})
+async function capture(clip){
+  const frames=[],errors=[]
   const page=await browser.newPage({viewport:{width:1280,height:720},offline:true,deviceScaleFactor:1})
   page.on('pageerror',err=>errors.push(err.message.slice(0,200)))
-  await page.addInitScript(()=>{
+  await page.addInitScript(({key,raw})=>{
+    localStorage.setItem(key,raw)
     const connect=AudioNode.prototype.connect
     AudioNode.prototype.connect=function(destination,...args){
       const result=connect.call(this,destination,...args)
@@ -48,106 +72,103 @@ try{
       recorder.start(500)
       return start
     }
-  })
+  },{key:SAVE_KEY,raw:starts.get(clip.id)})
   await page.goto(url)
   await page.waitForSelector('#game[data-ready]')
-  await page.mouse.click(51,385)
+  await page.keyboard.press('Shift')
+  if(await page.locator('.veil.pause').count())await page.keyboard.press('Escape')
   await page.waitForFunction(()=>window.tap?.context.state==='running')
-  await page.waitForTimeout(430)
+  if(clip.loot)await page.waitForSelector('.veil.loot')
+  await page.waitForTimeout(730)
   const session=await page.context().newCDPSession(page)
   session.on('Page.screencastFrame',({data,metadata,sessionId})=>{
     void session.send('Page.screencastFrameAck',{sessionId}).catch(()=>{})
     const t=metadata.timestamp*1000
-    if(!Number.isFinite(t) || frames.length && t-frames.at(-1).t<11) return
+    if(!Number.isFinite(t)||frames.length&&t-frames.at(-1).t<11)return
     frames.push({t,jpg:Buffer.from(data,'base64')})
   })
-  await session.send('Page.startScreencast',{format:'jpeg',quality:93,maxWidth:1280,maxHeight:720,everyNthFrame:1})
+  await session.send('Page.startScreencast',{format:'jpeg',quality:96,maxWidth:1280,maxHeight:720,everyNthFrame:1})
   await page.waitForTimeout(210)
+  if(clip.loot){
+    await page.keyboard.press('1')
+    await page.waitForSelector('#game.changing')
+    await page.waitForTimeout(145)
+  }
   const start=await page.evaluate(()=>beginCapture())
-  const wall=performance.now()
-  const record=type=>events.push({type,at:+((performance.now()-wall)/1000).toFixed(2)})
-  record('start')
-  await page.waitForTimeout(1350)
-  const native="\u0060qwertyuiop[]asdfghjkl;'zxcvbnm,."
-  const ru='ёйцукенгшщзхъфывапролджэячсмитьбю'
-  const marks=new Set()
-  let n=0,loot=0,stage=-1,due=performance.now()
-  for(;performance.now()-wall<Math.max(260000,aim*1910);){
-    const f=await page.evaluate(()=>{
-      const $=s=>document.querySelector(s)
-      const state=JSON.parse(localStorage.getItem('vesperfall.save.2'))?.run
-      return {modal:$('.veil')?.className.split(' ')[1],clear:$('#hud').classList.contains('clearing'),
-        next:$('.cursor')?.textContent,
-        stage:state?.stage||0,passage:state?.text.scene||0,
-        endpoint:!!$('#endpoint:not([hidden])')}
-    })
-    for (const mark of [f.endpoint && 'ending '+f.stage,f.stage===1 && f.passage && 'crossing '+f.passage]){
-      if(mark && !marks.has(mark)){marks.add(mark);record(mark)}
+  const began=performance.now()
+  if(clip.loot)await page.waitForSelector('#game:not(.changing) #hud.ready')
+  await page.waitForTimeout(clip.lead??310)
+  let n=0,due=performance.now()
+  while(performance.now()-began<clip.seconds*1000){
+    const state=await page.evaluate(()=>({
+      next:document.querySelector('.cursor')?.textContent.toLowerCase(),
+      modal:document.querySelector('.veil')?.className,
+      sealed:document.querySelector('#hud').classList.contains('clearing')
+    }))
+    if(clip.plate && (state.sealed||state.modal)){
+      await page.waitForSelector('.veil.loot')
+      await page.waitForTimeout(2130)
+      break
     }
-    if(f.stage!==stage){
-      stage=f.stage
-      record('stage '+stage)
-      if(stage>0){
-        await page.waitForTimeout(stage===2?1170:760)
-        due=performance.now()
-      }
-    }
-    if(f.modal==='loot'){
-      record('loot '+(++loot))
-      await page.waitForTimeout(loot===1?2380:2900)
-      if(loot===2)break
-      await page.keyboard.press('2')
-      continue
-    }
-    if(f.clear) { await page.waitForTimeout(55);continue }
-    assert(!f.modal,f.modal)
-    const index=ru.indexOf(f.next)
-    assert(index>=0,JSON.stringify(f))
+    assert(!state.modal&&!state.sealed,JSON.stringify(state))
+    const index=ru.indexOf(state.next)
+    assert(index>=0,JSON.stringify(state))
     await page.keyboard.press(native[index])
     n++
-    due=Math.max(due,performance.now()-70)+aim*(1+Math.sin(n*5.19)*.155)
+    due=Math.max(due,performance.now()-65)+clip.ms*(1+Math.sin(n*5.19)*.14)
     await page.waitForTimeout(Math.max(8,due-performance.now()))
   }
+  if(clip.plate)assert(await page.locator('.veil.loot').count())
   const end=await page.evaluate(()=>{const end=clockTime();recorder.stop();return end})
   await session.send('Page.stopScreencast')
   const base64=await page.evaluate(()=>captured)
+  await page.close()
+  const audio=resolve(folder,clip.id+'.webm')
   await writeFile(audio,Buffer.from(base64,'base64'))
   const duration=(end-start)/1000
   const framesInRange=frames.filter(f=>f.t>=start&&f.t<=end)
-  take={start,end,duration,frames:framesInRange.length,
+  const gaps=framesInRange.slice(1).map((f,i)=>Math.round(f.t-framesInRange[i].t))
+  const take={id:clip.id,start,end,duration,frames:framesInRange.length,
+    maxGap:Math.max(...gaps),gapsOver95:gaps.filter(d=>d>95).length,graphics,
     fps:Math.round(framesInRange.length/duration),first:Math.round(frames[0].t-start),last:Math.round(frames.at(-1).t-end),
-    letters:n,events,errors}
-  console.log(take)
-  assert.equal(loot,2)
-  assert.equal(errors.length,0)
-  assert(take.frames>300 && Math.abs(take.first)<1200 && Math.abs(take.last)<1200)
-} finally { await browser.close() }
-const fps=30
-const time=take.duration
-// A streaming WebM has no container duration. Read the end of the last packet.
-const packets=execFileSync('ffprobe',['-v','error','-show_entries','packet=pts_time,duration_time','-of','csv=p=0',audio],{windowsHide:true,encoding:'utf8'})
-const audioTime=packets.trim().split(/\r?\n/).at(-1).split(',').map(Number).reduce((a,b)=>a+b)
-console.log('audio',audioTime,'video',time)
-take.audioTime=audioTime
-assert(Math.abs(audioTime-time)<1.5)
-const seconds=Math.min(audioTime,time)
-const encoder=spawn('ffmpeg',['-hide_banner','-loglevel','error','-y','-f','image2pipe','-framerate',String(fps),
-  '-c:v','mjpeg','-i','pipe:0','-i',audio,'-map','0:v','-map','1:a',
-  '-t',String(seconds),'-vf','scale=iw:ih:in_range=pc:out_range=tv,format=yuv420p,fade=in:d=0.36,fade=out:st='+(seconds-.5)+':d=0.5',
-  '-af','afade=in:d=0.28,afade=out:st='+(seconds-.65)+':d=0.65',
-  '-c:v','libx264','-preset','fast','-threads','4','-crf','20','-c:a','aac','-b:a','192k','-movflags','+faststart',out],
-  {windowsHide:true,stdio:['pipe','ignore','inherit']})
-const closed=once(encoder,'close')
-let cursor=0,last=-1,dupes=0
-for(let f=0;f<seconds*fps;f++){
-  const t=take.start+f*1000/fps
-  while(cursor+1<frames.length && (frames[cursor+1].t+frames[cursor].t)/2<=t)cursor++
-  if(last===cursor)dupes++
-  last=cursor
-  if(!encoder.stdin.write(frames[cursor].jpg))await once(encoder.stdin,'drain')
+    letters:n,errors}
+  assert.deepEqual(errors,[])
+  assert(take.frames>30 && frames[0].t-start<260)
+  return encode(clip,frames,audio,take)
 }
-encoder.stdin.end()
-assert.equal((await closed)[0],0)
-take.dupes=dupes
-console.log('Saved',out,'duplicates',dupes)
-await writeFile(resolve(folder,'report.json'),JSON.stringify(take,null,2))
+async function encode(clip,frames,audio,take){
+  const out=resolve(folder,clip.id+'.mp4')
+  const fps=30
+  const time=take.duration
+  // A streaming WebM has no container duration. Read the end of the last packet.
+  const packets=execFileSync('ffprobe',['-v','error','-show_entries','packet=pts_time,duration_time','-of','csv=p=0',audio],{windowsHide:true,encoding:'utf8'})
+  const audioTime=packets.trim().split(/\r?\n/).at(-1).split(',').map(Number).reduce((a,b)=>a+b)
+  take.audioTime=audioTime
+  assert(Math.abs(audioTime-time)<1.5)
+  const seconds=Math.floor(Math.min(audioTime,time)*fps)/fps
+  take.encoded=seconds
+  const encoder=spawn('ffmpeg',['-hide_banner','-loglevel','error','-y','-f','image2pipe','-framerate',String(fps),
+    '-c:v','mjpeg','-i','pipe:0','-i',audio,'-map','0:v','-map','1:a',
+    '-t',String(seconds),'-vf','scale=iw:ih:in_range=pc:out_range=tv,format=yuv420p',
+    '-c:v','libx264','-preset','fast','-threads','3','-crf','15','-c:a','aac','-b:a','192k','-movflags','+faststart',out],
+    {windowsHide:true,stdio:['pipe','ignore','inherit']})
+  const closed=once(encoder,'close')
+  let cursor=0,last=-1,dupes=0
+  for(let f=0;f<seconds*fps;f++){
+    const t=take.start+f*1000/fps
+    while(cursor+1<frames.length && (frames[cursor+1].t+frames[cursor].t)/2<=t)cursor++
+    if(last===cursor)dupes++
+    last=cursor
+    if(!encoder.stdin.write(frames[cursor].jpg))await once(encoder.stdin,'drain')
+  }
+  encoder.stdin.end()
+  assert.equal((await closed)[0],0)
+  take.dupes=dupes
+  console.log(clip.id,seconds.toFixed(2)+'s',take.fps+'fps',take.letters+' keys',dupes+' repeated frames')
+  await writeFile(resolve(folder,clip.id+'.json'),JSON.stringify(take,null,2))
+}
+try {
+  for(const s of scenes)await capture(s)
+}finally{
+  await browser.close()
+}

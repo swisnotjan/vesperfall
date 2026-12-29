@@ -21,7 +21,10 @@ test('type, fumble, equipment, victory and impacts keep their own sounds',()=>{
   assert.deepEqual(cueList({kind:'bell',tag:'ice'}),['ice','bell'])
   assert.deepEqual(cueList({kind:'bell',tag:'blood',heavy:true}),['bell'])
   assert.deepEqual(cueList({kind:'vow'}),['loot'])
-  assert.deepEqual(cueList({kind:'win'}),['victory'])
+  assert.deepEqual(cueList({kind:'win'}),['debt'])
+  assert.deepEqual(cueList({kind:'clear',boss:true}),['penny'])
+  assert.deepEqual(cueList({kind:'voice'}),['penny'])
+  assert.deepEqual(cueList({kind:'toll'}),['debt'])
 })
 
 test('one multi-target spell plays once even across staggered impacts',()=>{

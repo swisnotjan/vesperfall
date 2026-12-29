@@ -66,11 +66,17 @@ function buildManifest() {
 
 export const ACTORS = buildManifest()
 
-/** Time is a normalized phase; callers own the speed and looping of each action. */
+/** Time is a normalized phase. The caller sets the speed and loop. */
 export function actorFrame(id: ActorId, pose: ActorPose, t: number, away = false): number {
   const list = ACTORS[id][pose]
   const index = Math.floor(Math.max(0, Math.min(1, t || 0)) * list.length)
   const cell = list[Math.min(list.length - 1, index)]!
   // The final two rows repeat the hero's complete 32-cel layout from behind.
   return id === 'hero' && away ? cell + 368 : cell
+}
+
+/** Jan is on the original sheet. Ruta and Saven share a second atlas. */
+export function heroFrame(who: number, pose: ActorPose, t: number, away = false) {
+  if (!who) return actorFrame('hero', pose, t, away)
+  return (who - 1) * 64 + (away ? 32 : 0) + actorFrame('hero', pose, t)
 }

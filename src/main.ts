@@ -4,8 +4,10 @@ import '@fontsource/pixelify-sans/cyrillic-400.css'
 import './ui/base.css'
 import './ui/panels.css'
 import './ui/responsive.css'
+import './ui/campaign.css'
 import { loadGame,saveGame,encodeSave,parseSave,MAX_SAVE_BYTES } from './core/save'
 import { clamp } from './core/random'
+import { normalizeKey } from './core/script'
 import { sound } from './sound'
 import { loadImages } from './view/draw'
 import { boot } from './view/engine'
@@ -28,6 +30,11 @@ async function start(){
     document.fonts.load('20px Tiny5'),
   ])
   const view=new WorldView(images,game,()=>sound.play('step'))
+  const stage=$('game')
+  view.theatre.onChange=active=>{
+    stage.classList.toggle('changing',active)
+    if(active)sound.play('curtain')
+  }
   const hud=new Hud(game)
   const menu=new Overlay(game)
   const picker=$<HTMLInputElement>('saveFile')
@@ -62,6 +69,9 @@ async function start(){
     document.body.classList.toggle('reduce',opt.reduced)
     keyboard.lang=opt.lang
     keyboard.setAttribute('aria-label',ui[opt.lang].type)
+    const skip=opt.lang==='ru'?'Пропустить · Пробел':'Skip · Space'
+    $('curtainSkip').setAttribute('aria-label',skip)
+    $('curtainSkip').title=skip
   }
   applyOptions()
   if(game.r.phase==='fight')menu.go('pause')
@@ -70,6 +80,8 @@ async function start(){
   const actions=(act:string)=>{
     if(!act || !started)return
     sound.unlock()
+    view.theatre.skip()
+    if(act==='skip'){if(!menu.active)game.skip();return}
     const oldPane=menu.pane
     const focused=document.activeElement as HTMLElement
     if (focused && focused!==keyboard && !focused.matches('input[type="range"]')) focused.blur()
@@ -104,7 +116,7 @@ async function start(){
       case 'retry':game.retry();menu.go('');break
       case 'assist':game.difficulty('story');game.retry();menu.go('');break
       case 'begin':game.restart(menu.nextChapter);menu.go('');break
-      case 'cycle':game.advanceCycle();menu.go('');break
+      case 'refund':if(menu.pane==='forge' && game.refund())menu.render();break
       case 'mode': {
         const modes=['story','normal','nightmare'] as const
         game.difficulty(modes[(modes.indexOf(opt.difficulty)+1)%3])
@@ -152,10 +164,27 @@ async function start(){
   window.addEventListener('keydown',e=>{
     if(!started || e.isComposing || e.ctrlKey || e.metaKey || e.altKey)return
     if(!e.repeat)sound.unlock()
+    if(!menu.active && game.canSkip && (e.key===' ' || e.key==='Enter')) {
+      e.preventDefault()
+      if(!e.repeat)game.skip()
+      return
+    }
+    if(!menu.active && view.theatre.active){
+      if(!['Escape','Enter','Tab','F2','4'].includes(e.key) && !normalizeKey(e.key,opt.lang))return
+      e.preventDefault()
+      if(e.repeat)return
+      view.theatre.skip()
+      if(['Escape','Enter',' '].includes(e.key))return
+    }
     if(menu.active) {
       const act=e.repeat && !e.key.startsWith('Arrow')?'':menu.key(e)
       if(act!=='native')e.preventDefault()
       if(act && act!=='native')actions(act)
+      return
+    }
+    if(e.key==='4'||e.key==='F2'){
+      e.preventDefault()
+      if(!e.repeat)actions(e.key==='4'?'forge':'letters')
       return
     }
     if(e.key==='Escape'||e.key==='Tab') {
@@ -176,20 +205,25 @@ async function start(){
     if(menu.active||!started)return
     if(e.inputType==='insertText'&&e.data?.length===1) {
       sound.unlock()
+      view.theatre.skip()
       game.type(e.data)
       hud.update()
     }
   })
   keyboard.addEventListener('input',()=>{
-    if(!menu.active&&keyboard.value.length===1){game.type(keyboard.value);hud.update()}
+    if(!menu.active&&keyboard.value.length===1){view.theatre.skip();game.type(keyboard.value);hud.update()}
     keyboard.value=''
   })
-  document.addEventListener('click',e=>{
+  // WebKit can suppress a tap on a canvas if the only listener is on
+  // document. Keep the gesture on the game so it can also open the keyboard.
+  stage.addEventListener('click',e=>{
     const node=e.target as HTMLElement
     const act=node.closest<HTMLElement>('[data-action]')?.dataset.action
     if(act){actions(act);return}
     if(!menu.active && started) {
       sound.unlock()
+      view.theatre.skip()
+      if(game.skip())return
       if(isTouch()) {typing=true;keyboard.focus({preventScroll:true});hud.update(true)}
     }
   })
@@ -236,7 +270,9 @@ async function start(){
   const engine=boot(host,view,(dt:number)=>{
     const wasOpen=menu.active
     if(started && !menu.active)game.update(dt)
-    sound.scene(game.biome,game.chamber===2 && game.r.phase==='fight')
+    stage.classList.toggle('cutscene',game.canSkip)
+    const coda = game.coda ? (game.finale && game.book.lastLine(game.r.text) ? 2 : 1) : 0
+    sound.scene(game.biome,game.livingBoss && game.r.phase==='fight',coda)
     const events=game.drain()
     for(const ev of events) {
       const pan=clamp((ev.x-view.cameraX)/350,-.87,.87)

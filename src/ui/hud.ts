@@ -1,7 +1,7 @@
 import { asset } from '../assets'
 import { accuracy, localCpm, xpCap, type Effect, type Game } from '../core/game'
 import { price } from '../core/items'
-import { verses } from '../verses'
+import { heroArt, locationName, players, verses } from '../verses'
 import { crest, diamond, flourish, icon } from './icons'
 import { roman, ui } from './strings'
 
@@ -49,16 +49,18 @@ export class Hud {
     this.ticks=''
     this.soundState=undefined
     const l=ui[options.lang]
-    const goal=r.stage===17?3:this.sim.chamber
-    const emblem=icon((['chest','skull','bell','trophy'] as const)[goal])
+    const who=players[options.lang][this.sim.hero]
+    const goal=r.stage===17?3:this.sim.finale?4:this.sim.chamber
+    const after=goal===4 ? players[options.lang][this.sim.hero+1].name : l.ends[goal]
+    const emblem=icon((['chest','skull','bell','trophy','book'] as const)[goal])
     document.documentElement.lang=options.lang
-    document.title=options.lang==='ru'?'Vesperfall · Пепельный звон':'Vesperfall · The Ashen Bell'
+    document.title=options.lang==='ru'?'Vesperfall · Последнее слово':'Vesperfall · The Last Word'
     $('touchkeys').setAttribute('aria-label',l.type)
     const warn = !!$('warn') && !$('warn').hidden
     $('hud').innerHTML = `
       <div id="status">
         <button id="portrait" data-action="bag" aria-label="${l.bag}" title="${l.bag} (Tab)">
-          ${crest()}<img alt="" src="${asset('./ui/knight.png')}" draggable="false"><span id="level"></span><b id="forge-dot"></b>
+          ${crest()}<img alt="" src="${asset(heroArt(r.stage)+'.png')}" draggable="false"><span id="level"></span><b id="forge-dot"></b>
         </button>
         <div id="bars">
           <div class="vital" id="vital"><div class="life"><div id="hp-lag"></div><div id="hp"></div><div id="barrier"></div></div><div id="hpText"></div></div>
@@ -77,12 +79,17 @@ export class Hud {
       </nav>
       <div id="prompt">
         <div id="feedback" aria-live="polite"></div>
+        <div id="chapterCard"><b>${who.name}</b> · ${who.title}</div>
+        <div id="cadenceNote"></div>
         <div id="meter" title="${l.bell}"><div class="wire"></div><div id="charges"></div><div class="wire reverse"></div></div>
         <div id="textWindow" lang="${options.lang}">
           <div id="letterStrip"><div id="sentence"></div></div>
-          <span id="endpoint" hidden data-goal="${goal}" title="${l.endHelp} · ${l.ends[goal]}">${emblem}<span>${l.ends[goal]}</span></span>
+          <span id="endpoint" hidden data-goal="${goal}" title="${l.endHelp} · ${after}">${emblem}<span>${after}</span></span>
         </div>
-        <div id="readyHint"></div>
+        <div class="beforePlay">
+          <button data-action="forge" id="readyForge" type="button" aria-label="${l.readyToForge} (4)" hidden>${icon('ash')} <span class="forgeName">${l.readyToForge}</span><span class="cost"></span><kbd>4</kbd></button>
+          <div id="readyHint"></div>
+        </div>
         <div id="score">
           <span id="cadence"><b id="speed">0</b><b id="paceWarning" hidden></b> ${l.speed}</span><i></i>
           <span id="acc" title="${l.precision}">100%</span><i></i>
@@ -143,7 +150,11 @@ export class Hud {
       case 'revive': this.message(l.revived,6,1230);break
       case 'hurt': pulse($('status'),'hurt',240);break
       case 'enter': this.dirty=-1;this.last='';this.infoUntil=this.tipUntil=0;break
-      case 'cast': if (e.boss && !r.stats.parries) this.message(l.parry,3,1110,'#ffb08c'); break
+      case 'cast': if(e.boss && !r.stats.parries && e.spell==='summon')this.message(l.parry,3,1110,'#ffb08c');break
+      case 'toll':this.message(e.perfect?l.softened:l.toll,5,1080,e.perfect?'#a7ead6':'#ff8266');break
+      case 'dodge':if(r.stats.dodges<=2)this.message(l.dodge,2,650,'#9ccffb');break
+      case 'checkpoint':this.message(l.saving,5,1480,'#dbbd85');break
+      case 'coda':this.infoUntil=0;break
     }
   }
 
@@ -152,45 +163,57 @@ export class Hud {
     const p=r.text
     const word=this.sim.current
     const needSpace=r.between && options.strict
-    const up=this.sim.book.upcoming(p,12)
-    const closing=up.length<=11
+    const book=this.sim.book
+    const locked=this.sim.livingBoss
+    const marked=this.sim.tollActive
+    const token=book.token(p)
     const complete=p.char===word.length
-    const ready=r.phase==='ready' || !p.previous.length
-    const currentLine = this.sim.book.part(p.scene)[p.line]
-    // The dot belongs to the printed page, not the keyboard. It separates
-    // adjacent sentences while preserving a single, predictable next letter.
-    const mark='<i class="stop" aria-hidden="true">·</i>'
-    const read=p.previous.slice()
-    if (p.word<read.length) read.splice(read.length-p.word,0,mark)
-    const before=read.join(' ')
-    const trail=ready?currentLine.slice(p.word+1):up.slice(1)
+    const ready=r.phase==='ready'
     const future={...p,previous:[] as string[]}
-    const tail=trail.map((token,i)=>{
-      this.sim.book.next(future)
-      const stop=future.word===0 ? future.line===0 && this.sim.chamber!==2 ?
-        '<i class="stanza" aria-hidden="true">'+icon('spark')+'</i> ' : mark+' ' : ''
-      return stop+(i===0?'<span id="peek">'+token+'</span>':token)
-    }).join(' ')
-    const key=[before,word,tail,p.char,needSpace,options.scale,ready,closing].join('/')
-    if(key===this.last) return
+    const trail:string[]=[]
+    const imminent=this.sim.answering
+    let remains=0
+    // Do not preview an unearned ending. Once a refrain has begun it
+    // survives in full, even if a delayed strike lands in the meantime.
+    for(let i=0;i<11 && book.next(future,locked);i++){
+      remains++
+      if(ready && (future.line!==p.line || future.scene!==p.scene))continue
+      const t=book.token(future)
+      const boundary=future.word===0 && (future.line===0 || future.trial!==undefined)
+      const marker=boundary?'<i class="stanza'+(marked?' omen':'')+'" aria-hidden="true">'+icon(marked?'bell':'spark')+'</i> ':''
+      trail.push(marker+'<span '+(!i?'id="peek" ':'')+'class="'+t.tone+'">'+t.raw+'</span>')
+    }
+    const closing=remains<11
+    const tail=trail.join(' ')
+    const before=p.previous.join(' ')
+    const goal=this.sim.tollGoal
+    const key=[before,token.raw,tail,p.char,needSpace,options.scale,ready,closing,locked,token.tone,p.trial,r.cadence,goal].join('/')
+    if(key===this.last)return
     this.last=key
     const el=$('sentence')
-    const pos=p.scene+'-'+p.line+'-'+p.word
+    const pos=p.scene+'-'+p.line+'-'+p.word+'-'+(p.trial??'')
     const sliding=!options.reduced&&!this.first&&pos!==this.token&&!matchMedia('(prefers-reduced-motion: reduce)').matches
     const source=sliding ? $('peek')?.getBoundingClientRect().left : undefined
     this.token=pos
-    const n=p.char, next=word[n]
-    const middle=complete ? '<span class="done">'+word+'</span>' : needSpace ?
-      '<span class="spaceCursor"><i></i></span>'+word :
-      '<span class="done">'+word.slice(0,n)+'</span><span class="cursor">'+next+'</span>'+word.slice(n+1)
-    el.innerHTML = `<span id="read">${before}${before&&!needSpace?' ':''}</span><span id="word">${middle}</span><span id="upcoming">${tail?' '+tail:''}</span>`
+    const raw=token.raw,n=token.offsets[p.char]
+    const middle=complete ? '<span class="done">'+raw+'</span>' : needSpace ?
+      '<span class="spaceCursor"><i></i></span>'+raw :
+      '<span class="done">'+raw.slice(0,n)+'</span><span class="cursor">'+raw[n]+'</span>'+raw.slice(n+1)
+    el.innerHTML = `<span id="read">${before}${before&&!needSpace?' ':''}</span><span id="word" class="${token.tone}">${middle}</span><span id="upcoming">${tail?' '+tail:''}</span>`
+    $('hud').classList.toggle('imminent',imminent)
+    $('hud').classList.toggle('refrain',p.trial!==undefined)
+    const l=ui[options.lang]
+    const muffled=r.cadence>=goal
+    $('cadenceNote').classList.toggle('answered',muffled)
+    text('cadenceNote',p.trial!==undefined?l.gate:!imminent?'':muffled?(locked?l.softened:l.stilled):
+      l.answer+'  '+r.cadence+' / '+goal)
     const host=$('textWindow')
     const badge=$('endpoint')
     badge.classList.toggle('snap',this.first || badge.hidden || options.reduced)
     badge.hidden=!closing
     badge.classList.toggle('sealed',complete)
     host.classList.toggle('finishing',closing)
-    host.ariaLabel=up.slice(0,4).join(' ')+(closing?' · '+badge.title:'')
+    host.ariaLabel=book.line(p).copy+(closing?' · '+badge.title:'')
     const full=host.clientWidth
     const box=full-(closing ? badge.offsetWidth+6 : 0)
     $('letterStrip').style.width=box+'px'
@@ -250,7 +273,7 @@ export class Hud {
     const change=force || r.phase!==this.prevPhase || this.dirty!==this.sim.dirty
     if(change) {
       const chapter=verses[options.lang][this.sim.biome]
-      const place=inBattle ? chapter.title : this.sim.map.alternate ? l.halls[this.sim.biome] : chapter.name
+      const place=locationName(options.lang,r.stage)
       text('place',place)
       $('location').classList.toggle('boss',inBattle)
       const {book,chamber}=this.sim
@@ -260,8 +283,11 @@ export class Hud {
         $('ticks').innerHTML=Array.from({length:book.pages-1},(_,i)=>
           '<i class="'+(i<r.text.scene?'lit':'')+'" style="left:'+((i+1)/book.pages+chamber)*50+'%"></i>').join('')
       }
-      const omen=this.sim.map.omen
-      $('location').title=l.chapter+' '+roman[this.sim.biome]+' · '+[l.chamber,l.passage,chapter.title][this.sim.chamber]+(omen?' · '+l.cycle+' '+(r.cycle+1)+' · '+l.omens[omen].join(' · '):'')
+      const who=players[options.lang][this.sim.hero]
+      $('location').title=who.name+' · '+l.chapter+' '+roman[this.sim.biome]+' · '+chapter.name
+      $('hud').classList.toggle('coda',this.sim.coda)
+      $('hud').classList.toggle('evasion',!!r.player.evade)
+      $('hud').dataset.hero=String(this.sim.hero)
       for (const [i,node] of document.querySelectorAll('#track .node').entries()) {
         node.classList.toggle('done',i<this.sim.chamber)
         node.classList.toggle('current',i===this.sim.chamber)
@@ -271,7 +297,10 @@ export class Hud {
       $('prompt').style.setProperty('--size',String(options.scale))
       text('level',r.level)
       $('portrait').title=l.bag+' · '+l.level+' '+r.level+' (Tab)'
-      $('forge-dot').hidden=!legacy.upgrades.some(i=>price(i)<=legacy.ash)
+      const canBuy=legacy.upgrades.some(i=>price(i)<=legacy.ash)
+      $('forge-dot').hidden=!canBuy
+      $('readyForge').hidden=!canBuy || !ready || isTouch() && document.activeElement!==$('touchkeys')
+      $('readyForge').querySelector('.cost')!.textContent=String(legacy.ash)
       $('xp').style.width=(r.xp/xpCap(r.level)*100)+'%'
       $('bars').title=l.hp+' '+r.player.hp+' / '+a.health+' · '+l.ward+' '+Math.round(r.player.shield)+' · '+l.xp+' '+r.xp+' / '+xpCap(r.level)
       text('streak',r.stats.streak)
@@ -318,10 +347,8 @@ export class Hud {
     if(this.tipUntil>performance.now()) return
     const l=ui[this.sim.options.lang]
     const v=this.sim.r.vow
-    const omen=this.sim.map.omen
-    if(omen&&!this.sim.chamber && !(isTouch() && document.activeElement!==$('touchkeys'))) {
-      const [name,rule,detail]=l.omens[omen]
-      $('readyHint').innerHTML=icon('spark')+'<span title="'+detail+'">'+name+' · '+rule+'</span>'
+    if(this.sim.chamber===2 && !(isTouch() && document.activeElement!==$('touchkeys'))){
+      $('readyHint').innerHTML=icon('shield')+'<span>'+l.bossHint+'</span>'
       return
     }
     if(v && !(isTouch() && document.activeElement!==$('touchkeys'))) {

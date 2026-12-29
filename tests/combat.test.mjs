@@ -5,7 +5,7 @@ import { BOSSES } from '../src/core/map.ts'
 import { Chronicle, equivalent, normalizeKey, startText } from '../src/core/script.ts'
 
 const load = (stage=0, options={}) => {
-  const game=new Game({...defaults(),...options},undefined,undefined,1234)
+  const game=new Game({...defaults(),...options})
   if(stage) game.enter(stage,true)
   game.drain()
   return game
@@ -20,10 +20,10 @@ test('nothing runs before the first matching letter and a strike lands at contac
   const game=load()
   const before=structuredClone(game.r)
   seconds(game,20)
-  for(const key of ['9',' ', 'Escape','Z','ж','/','много','x']) assert.equal(game.type(key),false)
+  for(const key of ['9',' ', 'Escape','Z','ж','/','много','x','М']) assert.equal(game.type(key),false)
   assert.deepEqual(game.r,before)
   game.drain()
-  assert.equal(game.type('М'),true)
+  assert.equal(game.type('З'),true)
   assert.equal(game.r.phase,'fight')
   const enemy=game.target,hp=enemy.health
   assert.deepEqual(game.drain().map(e=>e.kind),['start','key','swing'])
@@ -79,13 +79,17 @@ test('normalizes native and mismatched layouts, supports optional or strict spac
 })
 
 test('reading ahead is side effect free and language switching stays in bounds',()=>{
-  for (let b=0;b<6;b++){
-    const ru=new Chronicle('ru',b,262,2)
-    const en=new Chronicle('en',b,262,2)
-    const p=startText(b*3+2)
+  for (let b=0;b<18;b++){
+    const ru=new Chronicle('ru',b)
+    const en=new Chronicle('en',b)
+    const p=startText()
+    let current=ru
     for (let i=0;i<620;i++) {
-      const current=i%2?ru:en
-      current.changeLanguage(p)
+      if(i%13===1){
+        const from=current
+        current=from===ru?en:ru
+        current.changeLanguage(p,from)
+      }
       const prev=structuredClone(p)
       const upcoming=current.upcoming(p,9)
       assert.deepEqual(prev,p)
@@ -98,6 +102,7 @@ test('reading ahead is side effect free and language switching stays in bounds',
       }
       assert.equal(current.word(p),upcoming[1])
     }
+    assert(current.lastWord(p))
   }
 })
 
@@ -138,15 +143,9 @@ test('all six bosses lead with different attacks and have two fury thresholds',(
     g.cast(boss)
     const attack=g.r.threats[0]
     spells.push(attack.spell)
-    assert(attack.need>=4)
-    for(let i=1;i<attack.need;i++){
-      assert(g.type(g.expected))
-      assert(g.r.threats.every(t=>t.counter===i))
-    }
-    assert(g.type(g.expected))
-    assert.equal(g.r.threats.length,0)
-    assert.equal(boss.wind,0)
-    assert(boss.stun>0)
+    assert.equal(attack.need,0)
+    assert(g.r.player.evade)
+    assert(attack.radius>0)
     g.damage(boss,boss.max*.45,'steel')
     assert.equal(boss.fury,1)
     assert(g.r.enemies.length>1)
@@ -155,10 +154,27 @@ test('all six bosses lead with different attacks and have two fury thresholds',(
     g.damage(boss,boss.max,'steel')
     assert(g.r.enemies.every(e=>e.health===0))
     assert.equal(g.r.stats.bosses,i+1)
-    assert.equal(g.legacy.opened,Math.min(5,i+1))
+    assert.equal(g.legacy.opened,0,'the final paragraph is still unread')
   }
   assert.equal(new Set(spells).size,6)
-  assert.equal(g.r.stats.parries,6)
+})
+
+test('a spell with diamonds is interrupted on the indicated letter',()=>{
+  const g=load(2)
+  g.boss.pattern=1
+  g.cast(g.boss)
+  const t=g.r.threats[0]
+  assert.equal(t.spell,'summon')
+  assert(t.need>=4)
+  for(let n=1;n<t.need;n++){
+    assert(g.type(g.expected))
+    assert(g.r.threats.every(t=>t.counter===n))
+  }
+  assert(g.type(g.expected))
+  assert.equal(g.r.threats.length,0)
+  assert.equal(g.boss.wind,0)
+  assert(g.boss.stun>0)
+  assert.equal(g.r.stats.parries,1)
 })
 
 test('a defensive supporter heals living allies only, and the cast can be stopped',()=>{
@@ -184,12 +200,12 @@ test('six recovered bell voices have different physical effects and survive deat
   const g=load()
   assert.equal(g.voice,-1)
   assert(!g.tune(0))
-  g.legacy.opened=5
+  g.legacy.opened=6
   g.legacy.wins=1
   assert.equal(g.voice,5)
   for(let i=0;i<6;i++){
     assert(g.tune(i))
-    g.restart(0,0,234)
+    g.restart(0)
     const r=g.r
     assert.equal(g.voice,i)
     assert.equal(r.charge,i===0?1:0)
@@ -199,9 +215,9 @@ test('six recovered bell voices have different physical effects and survive deat
     g.cast(e)
     r.player.hp=50
     bareBell(g)
-    if(i===0) assert.equal(r.player.shield,15)
+    if(i===0) assert.equal(r.player.shield,12)
     if(i===1) assert(e.stun>2)
-    if(i===2) assert.equal(r.player.hp,63)
+    if(i===2) assert.equal(r.player.hp,55)
     if(i===3) assert(e.fire>4)
     if(i===4) {
       assert(e.frost>3)

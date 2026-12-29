@@ -2,28 +2,35 @@
 import { chromium,firefox } from 'playwright'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { mkdir,writeFile } from 'node:fs/promises'
+import { mkdir,writeFile,readFile } from 'node:fs/promises'
 import { performance } from 'node:perf_hooks'
 import assert from 'node:assert/strict'
 const url=pathToFileURL(resolve('Vesperfall.html')).href
 const keys="\x60qwertyuiop[]asdfghjkl;'zxcvbnm,."
 const ru='ёйцукенгшщзхъфывапролджэячсмитьбю'
 const report=[]
+const hardware=process.argv.includes('--gpu')
+const bookmark=process.argv.find(v=>v.startsWith('save='))?.slice(5)
+const saved=bookmark?JSON.parse(await readFile(bookmark,'utf8')):null
+if(saved)assert(saved.options.lang==='ru'&&!saved.options.strict&&saved.run.phase==='ready')
 const summarize=list=>{
   const sample=[...list].sort((a,b)=>a-b)
   return [sample.length,...[.50,.95,.99].map(q=>+sample[Math.floor(q*sample.length)].toFixed(2))]
 }
 async function inspect(driver,fallback=false){
-  const launch=driver===chromium?{args:[fallback?'--disable-webgl':'--enable-unsafe-swiftshader']}:{}
+  const graphics=fallback?['--disable-webgl']:hardware?
+    ['--enable-gpu',...(process.platform==='win32'?['--use-angle=d3d11']:[])]:['--enable-unsafe-swiftshader']
+  const launch=driver===chromium?{args:graphics}:{}
   const browser=await driver.launch(launch)
   const errors=[]
   try{
     const page=await browser.newPage({offline:true,viewport:{width:1280,height:720},deviceScaleFactor:1})
     page.on('pageerror',err=>errors.push(err.message.slice(0,320)))
-    await page.goto(url)
+    if(saved)await page.addInitScript(raw=>localStorage.setItem('vesperfall.campaign.1',raw),JSON.stringify(saved))
+    await page.goto(url,{timeout:75000})
     await page.waitForSelector('#game[data-ready]')
     const typeOne=async()=>{
-      const index=ru.indexOf(await page.evaluate(()=>document.querySelector('.cursor')?.textContent))
+      const index=ru.indexOf(await page.evaluate(()=>document.querySelector('.cursor')?.textContent.toLowerCase()))
       assert.ok(index>=0,'expected a playable letter')
       await page.keyboard.press(keys[index])
     }
@@ -57,8 +64,9 @@ async function inspect(driver,fallback=false){
     await page.waitForTimeout(340)
     const m=await page.evaluate(()=>({...window.measure,renderer:document.querySelector('#world').dataset.renderer}))
     await page.keyboard.press('Escape')
-    const chars=await page.evaluate(()=>JSON.parse(localStorage.getItem('vesperfall.save.2')).run.stats.chars)
-    const record={browser:driver.name(),renderer:m.renderer,chars,frameMs:summarize(m.frames),caretMs:summarize(m.updates),
+    const total=await page.evaluate(()=>JSON.parse(localStorage.getItem('vesperfall.campaign.1')).run.stats.chars)
+    const chars=total-(saved?.run.stats.chars??0)
+    const record={browser:driver.name(),renderer:m.renderer,graphics:launch.args,stage:saved?.run.stage??0,chars,frameMs:summarize(m.frames),caretMs:summarize(m.updates),
       rafAfterCaretMs:summarize(m.raf),over50:m.frames.filter(t=>t>50).length,over100:m.frames.filter(t=>t>100).length,
       fps:+(1000*m.frames.length/m.frames.reduce((a,b)=>a+b,0)).toFixed(1),errors}
     report.push(record)
@@ -71,7 +79,10 @@ async function inspect(driver,fallback=false){
   }finally{await browser.close()}
 }
 await inspect(chromium)
-await inspect(firefox)
-await inspect(chromium,true)
+if(!hardware){
+  await inspect(firefox)
+  await inspect(chromium,true)
+}
 await mkdir('qa',{recursive:true})
-await writeFile('qa/frametime.json',JSON.stringify(report,null,2))
+const label=(hardware?'-gpu':'')+(saved?'-'+saved.run.stage:'')
+await writeFile('qa/frametime'+label+'.json',JSON.stringify(report,null,2))

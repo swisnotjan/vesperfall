@@ -10,6 +10,7 @@ const bursts: Partial<Record<Element,number>> = { ice:12, fire:13, storm:14, blo
 const times: Partial<Record<Effect['kind'], number>> = {
   dash:.19, hit:.12, crit:.24, strike:.23, lightning:.32, word:.42, parry:.34, hurt:.46, attack:.41,
   vow:1.04, guard:.37, burst:.86, kill:.9, spawn:.46, bell:.72, burn:.25, anger:.72, revive:.85, level:.72, heal:.67,
+  voice:.83, thought:.69, cry:.43, toll:.79, dodge:.37, checkpoint:.87,
 }
 // The last four frames are ground seals. The other motifs have a separate
 // strike point, so e.g. a meteor lands at the indicated spot, not its tail.
@@ -31,22 +32,25 @@ export class BattleFx {
   sinceEnter = 0
   blink = new Map<number, number>()
   serial = 0
+  private next = random(1)
   constructor(public images: Images) {}
   reset() {
     this.flashes.length = this.dust.length = this.marks.length = 0
     this.blink.clear()
+    this.serial=0
+    this.next=random(1)
     this.trauma = this.wound = this.screenLight = this.sinceEnter = 0
   }
 
   sparks(x: number, y: number, n: number, color: string, speed: number, angle?: number) {
     for(let i=0;i<n;i++) {
       if (this.dust.length > 420) return
-      const a = angle == null ? Math.random()*tau : angle + (Math.random()-.5)*1.99
-      const v = (Math.random()*.75+.25)*speed
-      const life = .12+.28*Math.random()
-      const large = Math.random()<.22
+      const a = angle == null ? this.next()*tau : angle + (this.next()-.5)*1.99
+      const v = (this.next()*.75+.25)*speed
+      const life = .12+.28*this.next()
+      const large = this.next()<.22
       this.dust.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-16,age:0,life,
-        color:i%4===0?'#fff5b8':color,length:Math.random()*.062+.009,size:large?2:1,gravity:145})
+        color:i%4===0?'#fff5b8':color,length:this.next()*.062+.009,size:large?2:1,gravity:145})
     }
   }
 
@@ -62,6 +66,11 @@ export class BattleFx {
     const bump = (p: number) => {if (!reduced) this.trauma = Math.max(this.trauma,p)}
     switch(kind) {
       case 'enter': this.reset(); break
+      case 'voice':case 'thought':
+        this.sparks(x,y-48,11,color,62,-Math.PI/2)
+        break
+      case 'cry':this.sparks(x,y-25,17,color,153,-Math.PI/2);break
+      case 'dodge':this.sparks(x,y-5,8,color,84);break
       case 'strike': {
         const angle = Math.atan2((e.y-e.from!.y)*iso, x-e.from!.x)
         this.sparks(x,y-20,e.heavy?19:7,color,e.heavy?249:178,angle)
@@ -211,8 +220,8 @@ export class BattleFx {
   // position if the player pauses, resizes or reloads after the killing blow.
   releaseVoice(g: Ctx, game: Game) {
     const { r, biome, boss, options } = game
-    const t = r.clearTime
-    if (!boss || t < .13) return
+    const t = boss?.dead??0
+    if (!boss || t < .13 || t>1.56) return
     const h = r.player
     const color = palette[attackTag[biome]]
     const rise = clamp((t-.13)/.45,0,1)
@@ -295,7 +304,21 @@ export class BattleFx {
       const p = f.age/f.life, a = 1-p
       const col = palette[f.tag || 'gold']
       const z = f.boss ? 38 : 20
-      if (kind==='vow') {
+      if (kind==='voice'||kind==='thought'||kind==='checkpoint'){
+        const cy=y-44-easeOut(p)*19
+        glow(g,x,cy,34,32,col,a*.8)
+        if(kind==='voice')effect(g,this.images,glyphs.spirit,x,cy,33,48,a*.87)
+        else diamond(g,x,cy,pixel(5*a),col,'#fff2cd')
+      } else if (kind==='toll'||kind==='cry') {
+        const toll=kind==='toll'
+        const r=toll?88*(1-easeOut(p)):69*easeOut(p)
+        glow(g,x,y-19,64,69,col,a*.46)
+        ring(g,x,y-4,r,r*iso,'#ff815e94',1.45)
+        if(toll)effect(g,this.images,glyphs.blood,x,y,99,97,a*.74)
+      } else if(kind==='dodge') {
+        glow(g,x,y-14,38,28,col,.45*a)
+        star(g,x+14,y-31-9*p,4*a,'#b3e8fa')
+      } else if (kind==='vow') {
         effect(g,this.images,glyphs.dawn,x,y-7,112+68*p,108+28*p,a*.72)
         effect(g,this.images,glyphs.ray,x,y-46,67,81+22*p,a*.86)
       } else if (kind==='burst') {

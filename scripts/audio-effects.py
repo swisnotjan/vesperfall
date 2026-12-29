@@ -184,7 +184,14 @@ if __name__ == '__main__':
             samples = len(pcm)//2
             entries.setdefault(cue, []).append([len(atlas)//2, samples])
             atlas.extend(pcm)
+    # Keep the long tails of the three Sound recordings intact. The same
+    # cuts play in the Web Audio sprite and in the individual fallback MP3s.
+    for cue, db in [('penny', 6), ('curtain', 6), ('debt', 2)]:
+        pcm = ff('-i', RAW / f'{cue}.wav', '-af', f'volume={db}dB',
+                 '-ac', '1', '-ar', str(RATE), '-f', 's16le', 'pipe:1')
+        entries[cue] = [[len(atlas)//2, len(pcm)//2]]
+        atlas.extend(pcm)
     store(WORK.parent / 'cues.wav', atlas)
     ff('-i', WORK.parent / 'cues.wav', '-compression_level', '8', OUT / 'cues.flac')
     (OUT / 'cues.json').write_text(json.dumps({'rate': RATE, 'takes': entries}, separators=(',', ':'))+'\n', 'utf8')
-    print(f'{len(EDIT)} events, {len(tasks)} takes, {len(atlas)/RATE/2:.2f} s')
+    print(f'{len(entries)} events, {sum(map(len, entries.values()))} takes, {len(atlas)/RATE/2:.2f} s')

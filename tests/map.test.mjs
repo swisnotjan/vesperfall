@@ -4,13 +4,11 @@ import { Game } from '../src/core/game.ts'
 import { buildMap, constrain, entrance, iso, roadBand, roadY, spanAt } from '../src/core/map.ts'
 import { xy, pos } from '../src/core/random.ts'
 
-const seeds = Array.from({length:36}, (_,i)=>(i * 4294967291)>>>0)
-
-test('maps stay reproducible across all chapters and vary across seeds and cycles',()=>{
+test('each chapter has a repeatable, distinct route from start to guardian',()=>{
   const keys = new Set()
-  for (const seed of seeds) for (let stage=0; stage<18; stage++) {
-    const m=buildMap(seed,stage)
-    assert.deepEqual(m,buildMap(seed,stage))
+  for (let stage=0; stage<18; stage++) {
+    const m=buildMap(stage)
+    assert.deepEqual(m,buildMap(stage))
     assert.equal(m.biome,Math.floor(stage/3))
     assert.equal(m.room,stage%3)
     const start=entrance(m)
@@ -20,16 +18,24 @@ test('maps stay reproducible across all chapters and vary across seeds and cycle
     if (m.room===2) assert.deepEqual(m.packs,[1])
     else {
       assert(m.packs.at(-1)>m.packs[0])
-      assert(buildMap(seed,stage,3).packs.at(-1)>m.packs.at(-1))
+      const g=new Game()
+      g.enter(stage,true)
+      assert.equal(g.book.pages,m.packs.length)
+      for(let repeat=0;repeat<3;repeat++){
+        const other=new Game()
+        other.enter(stage,true)
+        assert.deepEqual(other.r.enemies,g.r.enemies)
+        assert.deepEqual(other.map,m)
+      }
     }
     if (m.room===1) keys.add(JSON.stringify(m.nodes))
   }
-  assert(keys.size>seeds.length*5.8)
+  assert.equal(keys.size,6)
 })
 
 test('all roads are connected, walkable and lie on the two isometric axes',()=>{
-  for (const seed of seeds) for (let stage=1; stage<18; stage+=3) {
-    const map=buildMap(seed,stage)
+  for (let stage=1; stage<18; stage+=3) {
+    const map=buildMap(stage)
     const {nodes}=map
     for(let i=1;i<nodes.length;i++){
       const a=nodes[i-1],b=nodes[i]
@@ -54,8 +60,9 @@ test('all roads are connected, walkable and lie on the two isometric axes',()=>{
 
 test('each new group is distinct from the knight and from other silhouettes',()=>{
   const clearance=(a,b)=>Math.hypot(a.x-b.x,(a.y-b.y)*iso)
-  for(const seed of seeds) {
-    const g=new Game(undefined,undefined,undefined,seed)
+  for(const difficulty of ['story','normal','nightmare']) {
+    const g=new Game()
+    g.difficulty(difficulty)
     for (let stage=0;stage<18;stage++){
       g.enter(stage,true)
       const r=g.r
@@ -71,7 +78,7 @@ test('each new group is distinct from the knight and from other silhouettes',()=
 
 test('enemy groups grow along both axes of the journey',()=>{
   for(const room of [0,1]) {
-    const counts=Array.from({length:6},(_,i)=>buildMap(600,i*3+room).packs.reduce((a,b)=>a+b,0))
+    const counts=Array.from({length:6},(_,i)=>buildMap(i*3+room).packs.reduce((a,b)=>a+b,0))
     assert(counts.at(-1)>=counts[0]*2)
     assert(counts.every((v,i)=>!i||v>=counts[i-1]))
   }

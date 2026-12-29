@@ -63,7 +63,7 @@ const run=async(type,pack,cpu,storage=false)=>{
   }))
   assert(!status.dev)
   assert(status.font && status.input.includes('Pixellari'))
-  assert.equal(status.cursor,'м')
+  assert.equal(status.cursor,'З')
   if(cpu)assert.equal(status.renderer,'canvas')
   const pic=async suffix=>{
     const png=await page.screenshot({path:resolve(here,name+'-'+suffix+'.png')})
@@ -71,7 +71,7 @@ const run=async(type,pack,cpu,storage=false)=>{
     assert(meta.channels.some(c=>c.stdev>24),'empty image '+name+' '+suffix)
   }
   await pic('initial')
-  await page.keyboard.type('vjq vtx gjvybn ',{delay:155})
+  await page.keyboard.type('pf vfnm vyt ',{delay:155})
   await pic('combat')
   await page.waitForFunction(()=>window.keys>=12 && window.decoded>=3,null,{timeout:8500})
   assert.equal(await page.locator('#streak').textContent(),'3')
@@ -99,7 +99,7 @@ const run=async(type,pack,cpu,storage=false)=>{
       await page.keyboard.press('Escape')
       await page.waitForTimeout(410)
       await pic('restored')
-      await page.keyboard.type('gthdsq ',{delay:137})
+      await page.keyboard.type('lfkb ',{delay:137})
       assert.equal(await page.locator('#streak').textContent(),'4')
     }
   }

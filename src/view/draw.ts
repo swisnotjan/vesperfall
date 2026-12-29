@@ -1,4 +1,5 @@
 import { asset } from '../assets'
+import { cast, sceneArt } from '../verses'
 import { ACTOR_COLS, ACTOR_FRAME, ACTOR_FOOT, ACTOR_URL } from '../actors'
 import { BIOMES, BOSSES, HALLS } from '../core/map'
 import type { Element } from '../core/game'
@@ -18,8 +19,12 @@ export function surface(w: number, h: number, opaque = false) {
 export type Images = Record<string, HTMLImageElement | HTMLCanvasElement>
 
 export async function loadImages() {
-  const assets: Record<string, string> = { actors: ACTOR_URL }
-  for (let i=0;i<BOSSES.length;i++) assets['voice'+i] = './ui/voice-'+i+'.png'
+  const assets: Record<string, string> = { actors: ACTOR_URL, cast:'./actors/cast.png' }
+  for (let i=0;i<BOSSES.length;i++) {
+    assets['voice'+i] = './ui/voice-'+i+'.png'
+    for(let k=3*i;k<3*i+3;k++)assets['plate'+k]=sceneArt(k)
+  }
+  cast.forEach((hero,i)=>assets['portrait'+i]='./ui/'+hero+'.webp')
   for (const id of [...BIOMES,...BOSSES,...HALLS,'chasms','tiles']) assets[id] = './world/' + id + '.webp'
   for (const id of ['props','shrines','bridgekit','fx','evocations','scatter','inlays']) assets[id] = './world/' + id + '.png'
   const images: Images = {}
@@ -29,13 +34,15 @@ export async function loadImages() {
     await img.decode()
     images[id] = img
   }))
-  const src = images.actors
-  const mask = surface(src.width, src.height)
-  mask.drawImage(src, 0, 0)
-  mask.globalCompositeOperation = 'source-in'
-  mask.fillStyle = '#fff6db'
-  mask.fillRect(0,0,src.width,src.height)
-  images.white = mask.canvas
+  for(const name of ['actors','cast']){
+    const src=images[name]
+    const mask=surface(src.width,src.height)
+    mask.drawImage(src,0,0)
+    mask.globalCompositeOperation='source-in'
+    mask.fillStyle='#fff6db'
+    mask.fillRect(0,0,src.width,src.height)
+    images[name+'Mask']=mask.canvas
+  }
   return images
 }
 

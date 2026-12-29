@@ -3,155 +3,148 @@ import assert from 'node:assert/strict'
 import { Game, defaults } from '../src/core/game.ts'
 import { Chronicle, startText } from '../src/core/script.ts'
 import { encodeSave, parseSave } from '../src/core/save.ts'
-import { verses } from '../src/verses.ts'
-import { dawn } from '../src/passages-dawn.ts'
-import { dusk } from '../src/passages-dusk.ts'
 
-const scores=lang=>[...dawn[lang],...dusk[lang]]
-for(const lang of ['ru','en'])test('all 1152 printed lines are original and keyboard-safe · '+lang,()=>{
-  const text=new Set()
-  const check=line=>{
-    assert.match(line,lang==='ru'?/^[а-яё]+(?: [а-яё]+)*$/u:/^[a-z]+(?: [a-z]+)*$/)
-    const words=line.split(' ')
-    assert.ok(words.length>=5 && words.length<=11 && words.every(w=>w.length<=12),line)
-    assert(!text.has(line),line)
-    text.add(line)
+const scene=(stage,lang='ru')=>{
+  const g=new Game({...defaults(),lang})
+  g.legacy.opened=Math.floor(stage/3)
+  g.legacy.cleared=stage
+  g.restart(g.legacy.opened)
+  g.enter(stage,true)
+  return g
+}
+const load=g=>{
+  const next=parseSave(encodeSave(g))
+  assert(next,'reload '+g.r.stage+' '+g.r.phase)
+  return next
+}
+const finish=game=>{
+  for(let i=0;i<1600 && game.r.phase!=='clear';i++){
+    assert(game.type(game.expected))
   }
-  for(const [i,chapter] of scores(lang).entries()){
-    const b=verses[lang][i]
-    for(const sentence of [...b.intro,...b.lines,...b.boss])check(sentence)
-    for(const [field,count,length] of [['openings',5,3],['scenes',20,4],['duels',9,4]]){
-      const snippets=chapter[field]
-      assert.equal(snippets.length,count)
-      for(const snippet of snippets){
-        assert.equal(snippet.length,length)
-        for(const sentence of snippet)check(sentence)
-      }
+  assert.equal(game.r.phase,'clear')
+}
+
+test('restarting through the hero selection restores exactly the same play and text',()=>{
+  for(let chapter=0;chapter<6;chapter++){
+    const g=scene(chapter*3)
+    const view=()=>({map:g.map,enemies:g.r.enemies,book:g.book.lines,player:g.r.player,kit:g.r.kit})
+    const first=structuredClone(view())
+    for(let i=0;i<120;i++){g.type(g.expected);g.update(.175)}
+    g.restart(chapter)
+    assert.deepEqual(view(),first)
+    assert.equal(g.r.stats.chars,0)
+    g.restart(chapter+1)
+    assert.deepEqual(view(),first)
+  }
+})
+
+test('turning the translation on and off cannot walk backwards through a sentence',()=>{
+  for(let stage=0;stage<18;stage++){
+    const g=scene(stage)
+    for(let i=0;i<32;i++)g.type(g.expected)
+    const p=g.r.text
+    const address=[p.scene,p.line,p.word,p.char,g.expected]
+    const hp=g.boss?.health
+    for(let i=0;i<8;i++){
+      g.language('en')
+      assert.equal(p.scene,address[0])
+      assert.equal(p.line,address[1])
+      g.restore(load(g))
+      g.language('ru')
+      assert.equal(g.boss?.health,hp)
+      const q=g.r.text
+      assert.deepEqual([q.scene,q.line,q.word,q.char,g.expected],address)
     }
   }
-  assert.equal(text.size,1152)
 })
 
-test('consecutive visits have disjoint decks even if the RNG returns the same seed',()=>{
-  let shortest=Infinity, longest=0
-  for(const lang of ['ru','en'])for(let biome=0;biome<6;biome++){
-    const seed=4528+biome
-    let previous=new Set()
-    const openings=new Set()
-    for(let visit=0;visit<36;visit++) {
-      const current=new Set(), edition={key:seed,visit}
-      for(const room of [0,1,2]) {
-        const book=new Chronicle(lang,biome,seed,room,edition)
-        const lines=book.lines.flat().map(x=>x.join(' '))
-        const chars=lines.join(' ').length
-        if(room!==2) {
-          shortest=Math.min(shortest,chars)
-          longest=Math.max(longest,chars)
-        }
-        if(room===0)openings.add(lines[0])
-        for(const line of lines){
-          assert(!previous.has(line) && !current.has(line),line)
-          current.add(line)
-        }
-      }
-      previous=current
-    }
-    assert.equal(openings.size,6)
-  }
-  assert(shortest>=395 && longest>=800,[shortest,longest].join('–'))
-})
-
-test('each passage has exactly one final word, no repeat, and a stable bilingual seal',()=>{
-  for(let stage=0;stage<18;stage++) for(const lang of ['ru','en']){
-    const b=new Chronicle(lang,stage/3|0,875,stage%3)
-    const p=startText(stage)
-    const all=b.lines.flat(2)
-    for(let i=0;i<all.length;i++){
-      if(i>=all.length-13)assert.deepEqual(b.upcoming(p,12),all.slice(i,i+12))
-      assert.equal(b.word(p),all[i])
-      assert.equal(b.lastWord(p),i===all.length-1)
-      assert.equal(b.next(p),i<all.length-1)
-    }
-    assert.equal(b.next(p),false)
-    assert.equal(b.upcoming(p,25).length,1)
+test('each paragraph, final word and final keystroke has exactly one address',()=>{
+  for(const lang of ['ru','en'])for(let i=0;i<18;i++){
+    const b=new Chronicle(lang,i),p=startText()
+    const seen=[]
+    do{
+      seen.push(b.word(p))
+      assert(b.remaining(p)>0)
+      assert.equal(b.remaining(p)===1,b.endOfLine(p)&&p.line===b.source[p.scene].length-1)
+      assert(b.fraction(p)>=0&&b.fraction(p)<1)
+      assert.equal(b.lastWord(p),b.upcoming(p,2).length===1)
+    }while(b.next(p))
+    assert.deepEqual(seen,b.lines.flat(2))
+    assert(!b.next(p))
+    assert(b.lastWord(p))
   }
 })
 
-test('the last blow accepts neither a postscript nor an accidental space',()=>{
-  const g=new Game({...defaults(),strict:true})
-  for(const stage of [0,1,2,5,11,16,17]){
-    g.enter(stage,true)
-    const r=g.r
-    while(!g.book.lastWord(r.text))g.book.next(r.text)
-    r.phase='fight'
-    r.between=true
-    const n=r.stats.words
-    assert(g.type(' '))
-    for(const c of g.current)assert(g.type(c))
-    assert.equal(r.phase,'clear')
-    assert.equal(r.stats.words,n+1)
-    assert.equal(r.between,false)
-    const state=encodeSave(g)
-    for(const c of 'продолжай печатать next 12')assert.equal(g.type(c),false)
-    assert.equal(encodeSave(g),state)
-    const copy=parseSave(state)
-    assert(copy)
-    for(let i=0;i<19;i++)copy.update(.1)
-    const expected=stage===17?'victory':stage%3===1?'ready':'loot'
-    assert.equal(copy.r.phase,expected)
-    assert.equal(copy.r.stats.words,n+1)
-  }
-})
-
-test('a critical hit on a guardian keeps the promised finale visible across reload and language changes',()=>{
-  const g=new Game()
-  for(let i=2;i<18;i+=3){
-    g.enter(i,true)
-    const r=g.r
-    r.phase='fight'
-    for(let n=0;n<11;n++)g.book.next(r.text)
-    r.text.char=Math.floor(g.current.length*.5)
-    g.damage(g.boss,g.boss.max*.89,'fire',true,true)
-    const end=structuredClone(r.text.finish)
-    assert(end)
-    const final=g.book.upcoming(r.text,50)
-    assert(final.join('').length-r.text.char>=25)
+test('the ending stays sealed until a real killing strike, a started cry stays intact',()=>{
+  for(let stage=2;stage<18;stage+=3){
+    let g=scene(stage)
+    const before=g.book.pages-2
+    g.r.text=startText(before)
+    let guard=0
+    while(g.r.text.scene===before && guard++<700)assert(g.type(g.expected))
+    assert.equal(g.r.text.trial,0)
+    assert(g.livingBoss)
+    assert(!g.book.lastLine(g.r.text))
+    g.r.strikes=[]
+    assert(g.type(g.expected))
+    g=load(g)
+    const cry=g.book.line(g.r.text).copy
     g.damage(g.boss,g.boss.max,'steel')
-    for(let n=0;n<40;n++)g.update(.1)
-    assert.equal(r.phase,'fight')
-    assert.deepEqual(end,r.text.finish)
-    const copy=parseSave(encodeSave(g))
-    assert(copy)
-    assert.deepEqual(copy.book.upcoming(copy.r.text,50),final)
-    copy.language('en')
-    assert.deepEqual(end,copy.r.text.finish)
-    assert(copy.current)
-    for(let n=0;n<150 && copy.r.phase==='fight';n++)copy.type(copy.expected)
-    assert.equal(copy.r.phase,'clear')
+    assert.equal(g.book.line(g.r.text).copy,cry)
+    g=load(g)
+    g.language('en')
+    assert.equal(g.r.text.trial,0)
+    g.language('ru')
+    const ending=g.book.source.at(-1)
+    assert.equal(g.legacy.folio[stage],ending[0].number)
+    for(let i=0;i<125 && g.r.text.trial!==undefined;i++)g.type(g.expected)
+    assert.equal(g.r.text.trial,undefined)
+    assert.equal(g.current,ending[0].tokens[0].keys)
+    assert.equal(g.r.text.char,0)
+    finish(g)
+    assert.equal(g.legacy.folio[stage],ending.at(-1).number+1)
+    const held=load(g)
+    const beforeSkip=encodeSave(held)
+    for(const key of [' ','a','1','ы','Enter'])assert(!held.type(key))
+    assert.equal(encodeSave(held),beforeSkip)
+    held.language('en')
+    assert.equal(held.current.length,held.r.text.char)
+    assert.equal(load(held).r.phase,'clear')
+    assert(!held.skip())
+    for(let i=0;i<22;i++)held.update(.25)
+    assert.equal(held.r.phase,stage===17?'victory':'loot')
+    assert.equal(held.legacy.opened,Math.floor(stage/3)+1)
   }
 })
 
-test('retry restarts this room with the same gear, rolls back room XP and changes the story',()=>{
-  const g=new Game()
-  for(const stage of [0,1,2,10,14,17]){
-    g.enter(stage,true)
-    const r=g.r, before=g.book.lines.flat().map(l=>l.join(' ')), gear=structuredClone(r.kit),level=r.level
-    const stats={...r.stats,streak:0}
-    g.type(g.expected)
-    r.level++
-    r.xp+=4
-    g.hurt(999,r.enemies[0],'blood')
-    assert.equal(r.phase,'fallen')
-    const copy=parseSave(encodeSave(g))
-    assert(copy)
-    copy.retry()
-    assert.equal(copy.r.stage,stage)
-    assert.equal(copy.r.phase,'ready')
-    assert.equal(copy.r.level,level)
-    assert.equal(copy.r.player.hp,copy.a.health)
-    assert.deepEqual(copy.r.stats,stats)
-    assert.deepEqual(copy.r.kit,gear)
-    for(const line of copy.book.lines.flat())assert(!before.includes(line.join(' ')))
-    assert.equal(parseSave(encodeSave(copy)).current,copy.current)
+test('checkpoint restores position, level, kit and keeper injury, never pays for a paragraph twice',()=>{
+  for(const stage of [0,1,2,7,10,14,17]){
+    let g=scene(stage)
+    const target=Math.floor(g.book.pages/2)
+    if(g.boss)g.damage(g.boss,g.boss.max*.31,'steel')
+    for(let i=0;i<1200 && g.r.text.scene<target;i++)assert(g.type(g.expected))
+    assert.equal(g.checkpoint,target)
+    const camp=g.r.camp
+    const kit=structuredClone(g.r.kit)
+    const reserve=g.legacy.ash
+    g.r.player.invuln=0
+    g.hurt(10000,g.r.enemies[0],'blood')
+    assert.equal(g.r.phase,'fallen')
+    g=load(g)
+    g.retry()
+    assert.equal(g.r.phase,'ready')
+    assert.equal(g.r.text.scene,target)
+    assert.equal(g.r.text.line,0)
+    assert.equal(g.r.level,camp.level)
+    assert.equal(g.r.xp,camp.xp)
+    assert.deepEqual(g.r.kit,kit)
+    assert(g.legacy.ash>=reserve)
+    if(g.chamber===1)assert.equal(g.r.pack,target)
+    if(g.boss)assert(Math.abs(g.boss.health/g.boss.max-camp.boss)<.0002)
+    const bank=g.legacy.ash
+    for(let i=0;i<target;i++)g.bounty(i)
+    assert.equal(g.legacy.ash,bank)
+    g=load(g)
+    assert(g.type(g.expected))
   }
 })

@@ -4,6 +4,8 @@ import {resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {mkdir} from 'node:fs/promises'
 import {Game,defaults} from '../src/core/game.ts'
+import {storyPages} from '../src/core/script.ts'
+import {locationName} from '../src/verses.ts'
 import {encodeSave} from '../src/core/save.ts'
 
 const uri=name=>pathToFileURL(resolve(name)).href
@@ -28,12 +30,14 @@ for (const type of [chromium,firefox]){
     await page.keyboard.press('Escape')
     await page.keyboard.press('Escape')
     console.log(type.name(),'source index opens portable edition')
-    for (const n of [1,6]){
-      const lang=n===1?'ru':'en'
-      const game=new Game({...defaults(),lang})
-      game.legacy.opened=Math.min(n,5)
-      game.legacy.wins=n===6?1:0
-      game.restart(n===1?1:0,n===1?0:1,17020)
+    for (const n of [1,6,18]){
+      const lang=n===6?'ru':'en'
+      const game=new Game({...defaults(),lang,reduced:true})
+      game.legacy.cleared=n
+      game.legacy.opened=Math.floor(n/3)
+      game.legacy.wins=n===18?1:0
+      for(let i=0;i<n;i++)game.legacy.folio[i]=storyPages(lang,i).flat().length
+      game.restart(Math.min(5,game.legacy.opened))
       await page.keyboard.press('Escape')
       await click(page,'settings')
       await click(page,'files')
@@ -43,17 +47,21 @@ for (const type of [chromium,firefox]){
       await page.keyboard.press('Tab')
       await click(page,'archive')
       await click(page,'letters')
-      await page.waitForSelector('.letterPage')
+      await page.waitForSelector('.reading')
       assert.equal(await page.locator('.pageTurn').count(),n===1?0:2)
       const names=new Set()
       for(let i=0;i<n;i++){
         const name=await page.locator('.leafTitle').textContent()
         names.add(name)
-        await page.waitForFunction(()=>[...document.querySelectorAll('.letterArt img')].every(e=>e.naturalWidth>0))
-        assert.equal(await page.locator('.letterPage p').count(),3)
+        const pageIndex=Number((await page.locator('.leafCount').textContent()).split('/')[0])-1
+        assert(name.includes(locationName(lang,pageIndex)))
+        await page.waitForFunction(()=>document.querySelector('.folioArt')?.naturalWidth>0)
+        const prose=storyPages(lang,pageIndex)
+        assert.equal(await page.locator('.prose p').count(),prose.length)
+        assert.deepEqual(await page.locator('.prose p span').allTextContents(),prose.flat().map(line=>line.copy))
         if(i===0){
           await page.waitForTimeout(280)
-          await page.screenshot({path:'qa/entry/'+type.name()+'-'+lang+'.png'})
+          await page.screenshot({path:'qa/entry/'+type.name()+'-'+lang+'-'+n+'.png'})
         }
         await page.keyboard.press('ArrowLeft')
       }

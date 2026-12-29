@@ -23,6 +23,7 @@ const mix = {
   fury: [.35, 1080, 3], bell: [.32, 490, 3], warn: [.19, 550, 2], spawn: [.14, 1770, 0],
   ward: [.23, 330, 2], roots: [.35, 380, 2], tide: [.37, 360, 2], bones: [.27, 105, 1],
   draw: [.23, 630, 2],
+  penny: [.64, 290, 3], curtain: [.42, 900, 4], debt: [.36, 710, 4],
   select: [.16, 50, 1], open: [.22, 75, 1], close: [.22, 75, 1],
 } as const
 
@@ -68,6 +69,7 @@ class Sound {
   private field!: GainNode
   private biome = 0
   private boss = false
+  private coda = 0
   private muted = false
   private paused = false
   private musicLevel = .56
@@ -129,10 +131,10 @@ class Sound {
       limit.release.value = .15
       limit.connect(c.destination)
       this.master = bus(limit, 0)
-      this.score = bus(this.master, this.musicLevel * .76)
+      this.score = bus(this.master, this.scoreGain)
       this.duck = bus(this.score)
       this.fx = bus(this.master, this.fxLevel)
-      this.field = bus(this.fx)
+      this.field = bus(this.fx, this.ambientGain)
       document.addEventListener('visibilitychange', this.gate)
       this.gate()
     } else if (this.ctx.state !== 'running' && !this.silent) {
@@ -141,11 +143,19 @@ class Sound {
     if (!this.silent) this.load()
   }
 
-  scene(biome: number, boss = false) {
+  private get scoreGain() { return this.musicLevel * [.76,.26,.018][this.coda] }
+  private get ambientGain() { return [1,.75,.22][this.coda] }
+
+  scene(biome: number, boss = false, coda:0|1|2=0) {
     const area = Math.floor(clamp(biome, music.length - 1))
-    if (this.biome === area && this.boss === boss) return
+    if (this.biome === area && this.boss === boss && this.coda===coda) return
     this.biome = area
     this.boss = boss
+    this.coda = coda
+    if(this.ctx) {
+      fade(this.score,this.scoreGain,coda===2?.62:1.04)
+      fade(this.field,this.ambientGain,.93)
+    }
     if(this.html)this.syncMedia()
     else this.load()
   }
@@ -155,7 +165,7 @@ class Sound {
     this.fxLevel = clamp(effectsVolume)
     if(this.html)this.syncMedia()
     if (!this.ctx) return
-    fade(this.score, this.musicLevel * .76, .06)
+    fade(this.score, this.scoreGain, .06)
     fade(this.fx, this.fxLevel, .06)
   }
 
@@ -178,7 +188,7 @@ class Sound {
   private syncMedia(){
     const b=this.biome
     this.html?.sync(this.boss?'boss':music[b],ambience[b],
-      this.musicLevel*.76,fieldGain[b]*this.fxLevel,this.fxLevel,this.silent)
+      this.scoreGain,fieldGain[b]*this.fxLevel*this.ambientGain,this.fxLevel,this.silent)
   }
 
   private gate = () => {
@@ -271,9 +281,16 @@ class Sound {
   event(e: Effect, pan = 0) {
     const play = (cue: Cue, gain = 1) => this.play(cue, pan, gain)
     switch (e.kind) {
-      case 'enter': this.lastWave.clear(); return
+      case 'enter': this.lastWave.clear(); this.variation.clear();return
+      case 'toll': return play('debt')
+      case 'voice': return play('penny')
+      case 'cry': return play('heavy',.47)
+      case 'thought': return play('penny',.33)
+      case 'checkpoint': return play('equip',.47)
+      case 'coda': return play('debt',1.22)
       case 'start': return play(e.boss ? 'boss' : 'draw')
-      case 'key': case 'miss': case 'equip': case 'salvage': case 'loot': return play(e.kind)
+      case 'key': case 'miss': return play(e.kind,this.coda===2?.24:this.coda?.55:1)
+      case 'equip': case 'salvage': case 'loot': return play(e.kind,this.coda?.54:1)
       case 'bell': {
         const second = e.tag === 'poison' ? 'roots' : e.tag === 'water' ? 'tide'
           : e.tag === 'fire' || e.tag === 'ice' ? e.tag : e.tag === 'blood' ? 'magic' : null
@@ -335,11 +352,11 @@ class Sound {
       }
       case 'lightning': return play('lightning', .72)
       case 'heal': return play('heal', .77)
-      case 'clear': return play('clear', e.boss ? 1 : .66)
+      case 'clear': return e.boss ? play('penny',.79) : play('clear',.66)
       case 'vow': return play('loot',.85)
       case 'upgrade': case 'revive': return play('level')
       case 'fall': return play('death')
-      case 'win': return play('victory')
+      case 'win': return play('debt',.73)
       case 'wake': case 'burst': return play('magic', .83)
       case 'burn': return
     }
@@ -383,9 +400,7 @@ class Sound {
 
     this.last.set(cue, now)
     const last = this.variation.get(key) ?? -1
-    let i = Math.floor(Math.random() * variants.length)
-    if (key === 'boss') i = this.biome % variants.length
-    else if (i === last) i = (i + 1) % variants.length
+    const i = (key === 'boss' ? this.biome : last+1) % variants.length
     this.variation.set(key, i)
     const [offset, duration] = variants[i]
     const voice = { source: c.createBufferSource(), gain: c.createGain(), pan: c.createStereoPanner(), priority }

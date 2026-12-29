@@ -1,13 +1,13 @@
 /** Stress the dev-only scene controls. Does not read or write a user's browser profile. */
-import { chromium, firefox } from 'playwright'
+import { chromium, firefox, webkit } from 'playwright'
 import { createServer } from 'vite'
 import { mkdir, writeFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 const args=process.argv.slice(2)
 const output='qa/'+(args.find(s=>s.startsWith('out='))?.slice(4)||'screens')
 await mkdir(output,{recursive:true})
-const driver=args.includes('firefox')?firefox:chromium
-const server=await createServer({server:{port:0,host:'127.0.0.1'},logLevel:'error'})
+const driver=args.includes('firefox')?firefox:args.includes('webkit')?webkit:chromium
+const server=await createServer({server:{port:0,host:'127.0.0.1',hmr:false},logLevel:'error'})
 await server.listen()
 const browser=await driver.launch(driver===chromium?{args:args.includes('cpu')?['--disable-webgl']:['--enable-unsafe-swiftshader']}:{})
 
@@ -16,10 +16,10 @@ const start=async (width,height,touch=false)=>{
   const page=await browser.newPage({viewport:{width,height},hasTouch:touch,isMobile:touch&&driver===chromium,deviceScaleFactor:1})
   page.on('pageerror',e=>{errors.push(e.message.slice(0,200));console.error('page',e.message.slice(0,200))})
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,220))})
-  page.setDefaultTimeout(5800)
+  page.setDefaultTimeout(12000)
   page.setDefaultNavigationTimeout(30000)
   await page.goto(server.resolvedUrls.local[0]+'?test')
-  await page.waitForSelector('#game[data-ready]',{timeout:20000})
+  await page.waitForSelector('#game[data-ready]',{timeout:45000})
   await page.waitForTimeout(500)
   return page
 }
@@ -55,6 +55,11 @@ const check=async(page,label)=>{
         const box=dimensions($(s))
         if(box?.width&&!within(box))problems.push('off screen '+s)
       }
+      const cards=['#chapterCard','#cadenceNote','#readyForge','#textWindow','#readyHint'].map(s=>[s,dimensions($(s))]).filter(([,b])=>b?.height>0)
+      for(const [id,b] of cards){
+        if(!within(b))problems.push('outside '+id)
+        for(const [tag,k] of cards)if(id<tag && overlapping(b,k))problems.push('overlap '+id+' / '+tag)
+      }
       const c=dimensions($('.cursor,.spaceCursor'))
       const host=dimensions($('#textWindow'))
       if (!c||c.left<host.left+4||c.right>host.right-4)problems.push('letter outside prompt')
@@ -70,9 +75,14 @@ const prepare=async(page,stage,lang='ru')=>page.evaluate(([stage,lang])=>{
     const {game:g,menu,hud}=window.lab
     menu.go('')
     g.language(lang)
-    g.legacy.opened=5
-    g.legacy.wins=1;g.legacy.ash=180;g.legacy.bestCycle=4
-    g.restart(Math.floor(stage/3),0,81959)
+    g.options.reduced=true
+    window.lab.view.theatre.skip()
+    g.legacy.opened=6
+    g.legacy.cleared=18
+    g.legacy.wins=1
+    g.legacy.ash=180
+    g.legacy.folio=g.legacy.folio.map((_,i)=>new g.book.constructor(lang,i).source.flat().length)
+    g.restart(Math.floor(stage/3))
     g.enter(stage,true)
     const r=g.r
     r.kit=[0,5,10,15].map((id,i)=>({id,rank:5,tier:4,mark:i}))
@@ -83,6 +93,7 @@ const prepare=async(page,stage,lang='ru')=>page.evaluate(([stage,lang])=>{
 },[stage,lang])
 
 try{
+ if(!args.includes('touch')){
  const page=await start(1366,768)
  if(!args.includes('sizes')){
    await check(page,'start')
@@ -100,11 +111,11 @@ try{
    assert.equal((await peek(page)).lang,'en')
    await page.keyboard.press('Escape')
    await page.keyboard.press('Escape')
-   await page.keyboard.type('my')
+   await page.keyboard.type('i')
    assert.equal((await peek(page)).letter,' ')
    await page.keyboard.press('Space')
-   await page.keyboard.down('s');await page.keyboard.down('s');await page.keyboard.up('s')
-   assert.equal((await peek(page)).chars,4)
+   await page.keyboard.down('g');await page.keyboard.down('g');await page.keyboard.up('g')
+   assert.equal((await peek(page)).chars,3)
    const audit=await peek(page)
    await page.keyboard.press('Tab')
    await page.keyboard.type('word')
@@ -147,11 +158,11 @@ try{
    await page.keyboard.press('Tab')
    await act(page,'archive')
    await act(page,'letters')
-   assert.match(await page.locator('.leafTitle').textContent(),/VI · /)
+   assert.equal(await page.locator('.leafCount').textContent(),'18 / 18')
    await page.keyboard.press('ArrowRight')
-   assert.match(await page.locator('.leafTitle').textContent(),/^I · /)
+   assert.equal(await page.locator('.leafCount').textContent(),'1 / 18')
    await act(page,'leaf-left')
-   assert.match(await page.locator('.leafTitle').textContent(),/VI · /)
+   assert.equal(await page.locator('.leafCount').textContent(),'18 / 18')
    await page.keyboard.press('Escape')
    assert.equal((await peek(page)).pane,'archive')
    await page.keyboard.press('Escape')
@@ -186,8 +197,8 @@ try{
         const {game,view}=window.lab
         game.boss.health=0
         game.boss.dead=.57
-        game.r.phase='clear'
-        game.r.clearTime=.57
+        game.r.phase='fight'
+        game.r.clearTime=0
         game.r.player.face=1
         game.dirty++
         view.fx.flashes.length=0
@@ -199,7 +210,7 @@ try{
         for(const [i,t] of [.26,.86,1.08,1.28].entries()){
           await page.evaluate(time=>{
             const {game}=window.lab
-            game.boss.dead=game.r.clearTime=time
+            game.boss.dead=time
           },t)
           await shot(page,'arc-'+i,80)
         }
@@ -222,6 +233,7 @@ try{
        const {game:g,menu}=window.lab
        g.r.offers=[{id:2,rank:5,tier:4,mark:4},{id:12,rank:5,tier:3,mark:5}]
        if(key==='restore') menu.incoming=g
+       if(key==='fallen')g.r.cause='pace'
        menu.go(key)
      },pane)
      await page.waitForTimeout(85)
@@ -230,7 +242,7 @@ try{
      if(pane==='letters' && [1280,320].includes(w)){
         for(const lang of ['ru','en']) {
           await page.evaluate(l=>{window.lab.game.language(l);window.lab.menu.render()},lang)
-          for(let index=0;index<6;index++){
+          for(let index=0;index<18;index++){
              await page.keyboard.press('ArrowRight')
              await check(page,'letter-'+lang+'-'+index)
              if(w===1280 && index===0)await shot(page,'letter-1-'+lang)
@@ -265,31 +277,33 @@ try{
          const {game,menu,hud}=window.lab
          menu.go('')
          game.language(l)
-         game.restart(i,1,1471)
+         game.options.reduced=true
+         game.restart(i)
          hud.update(true)
-         return game.map.omen
+         return game.r.stage
        },[i,lang])
-       await check(page,'cycle-'+lang+'-'+name)
-       if(i===0&&w===1280&&lang==='ru')await shot(page,'new-cycle',420)
+       await check(page,'chapter-'+lang+'-'+name)
+       if(i===0&&w===1280&&lang==='ru')await shot(page,'new-book',420)
        await page.evaluate(()=>window.lab.menu.go('pause'))
-       await check(page,'rule-'+lang+'-'+name)
-       if(i===0&&w===1280&&lang==='ru')await shot(page,'new-rule')
+       await check(page,'pause-'+lang+'-'+name)
+       if(i===0&&w===1280&&lang==='ru')await shot(page,'book-pause')
      }
    }
  }
  await page.close()
+ }
  if(!args.includes('fx')) {
    const touch=await start(390,844,true)
    await touch.touchscreen.tap(155,477)
-   await touch.locator('#touchkeys').waitFor({state:'attached'})
+   await touch.locator('#touchkeys:focus').waitFor({state:'attached'})
    assert.equal(await touch.evaluate(()=>document.activeElement?.id),'touchkeys')
-   await touch.keyboard.insertText('мой')
+   await touch.keyboard.insertText('зам')
    assert.equal((await peek(touch)).chars,0)
-   await touch.keyboard.insertText('м')
+   await touch.keyboard.insertText('з')
    assert.equal((await peek(touch)).chars,1)
    await touch.setViewportSize({width:390,height:414})
-   await touch.keyboard.insertText('о')
-   await touch.keyboard.insertText('й')
+   await touch.keyboard.insertText('а')
+   await touch.keyboard.insertText('м')
    assert.equal((await peek(touch)).chars,3)
    await shot(touch,'mobile-keyboard')
    await check(touch,'touch-typing')

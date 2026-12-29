@@ -5,9 +5,12 @@ art/reference/
 art/audio/
 qa/
 Vesperfall-web*.zip
+Vesperfall-offline*.zip
 .env*
 *.local
 Vesperfall.html
 docs/gameplay.mp4
 art/actors/
 art/world/
+art/cast/
+art/panels/

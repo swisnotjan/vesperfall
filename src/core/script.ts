@@ -1,10 +1,6 @@
-import { verses, type Lang } from '../verses'
-import { dawn } from '../passages-dawn'
-import { dusk } from '../passages-dusk'
-import { hash, random, shuffled } from './random'
-import { stretches } from './map'
+import type { Lang } from '../verses'
+import { manuscript, refrains } from '../books'
 
-export type Edition = {key:number; visit:number}
 export interface ScriptPosition {
   scene: number
   line: number
@@ -12,119 +8,134 @@ export interface ScriptPosition {
   char: number
   fumbled: boolean
   previous: string[]
-  // A wounded keeper can yield before the whole duel has been read.
-  finish?: [number,number]
-  // v2 saves from the original release retain their unfinished sentence.
-  original?: [number,number]
-  originPage?: number
-  bound?: boolean
+  trial?: number
+  translation?: { lang:Lang; word:number; char:number }
 }
 
-export function startText(_stage: number): ScriptPosition {
-  return { scene:0, line:0, word:0, char:0, fumbled:false, previous:[], bound:true }
+export function startText(scene = 0): ScriptPosition {
+  return { scene, line:0, word:0, char:0, fumbled:false, previous:[] }
 }
 
-const tokenize = (s:string) => s.split(' ')
-const indices = (n:number) => Array.from({length:n},(_,i)=>i)
+export type Tone = 'voice'|'cry'|'thought'|'plain'
+export interface Token { raw:string; keys:string; offsets:number[]; tone:Tone }
+export interface Line { copy:string; tone:Tone; tokens:Token[]; number:number }
+const toneFor: Record<string,Tone> = { '!':'cry','~':'voice','*':'thought' }
+function parse(line:string, number:number): Line {
+  const tone=toneFor[line[0]]??'plain'
+  const copy=tone==='plain'?line:line.slice(1)
+  const tokens:Token[]=[]
+  let pending=''
+  for(const item of copy.trim().split(/\s+/)) {
+    const raw=pending+item
+    const points=Array.from(raw.matchAll(/[a-zа-яё]/gi))
+    if(!points.length){pending=raw+'\u00a0';continue}
+    const keys=points.map(m=>m[0].toLowerCase()).join('')
+    tokens.push({raw,keys,offsets:points.map(m=>m.index!),tone})
+    pending=''
+  }
+  if(pending && tokens.length)tokens[tokens.length-1].raw+=' '+pending.trim()
+  if(!tokens.length) throw Error('Empty story line '+number)
+  return {copy,tone,tokens,number}
+}
+
+function pagesOf(lang:Lang,stage:number) {
+  let index=0
+  return manuscript(lang,stage).trim().split(/\r?\n\s*\r?\n/).map(page=>
+    page.split(/\r?\n/).map(line=>parse(line.trim(),index++)))
+}
+
+const cache = new Map<string, Line[][]>()
+export function storyPages(lang:Lang,stage:number) {
+  const id=lang+stage
+  if(!cache.has(id)) cache.set(id,pagesOf(lang,stage))
+  return cache.get(id)!
+}
+
+// The manuscript has exactly the same paragraph and line addresses in both
+// translations. Punctuation belongs to the page, never to the keyboard.
 export class Chronicle {
   readonly lines: string[][][]
   readonly pages: number
   readonly attackTempo: number
-  private readonly weights: number[]
-  constructor(lang: Lang, public biome: number, seed: number, room=0,
-    edition: Edition = {key:seed,visit:0}, original?: [number,number], originalPage=0, short=false) {
-    const book = verses[lang][biome]
-    const extra = (biome<3?dawn:dusk)[lang][biome%3]
-    const {key,visit}=edition
-    const ordinary=indices(book.lines.length/4).map(i=>book.lines.slice(i*4,i*4+4))
-    const pool=room===2 ? [book.boss,...extra.duels] : [...ordinary,...extra.scenes]
-    // Deal windows that cannot overlap on consecutive visits. The permanent
-    // shuffle decides what is in the hand, the run seed orders that hand.
-    const deck=shuffled(indices(pool.length),random(hash(key+biome*349+Number(room===2)*179)))
-    const count=room===2 ? 5 : stretches(biome,short)
-    const offset=room===2 ? visit*5 : visit*13+room*6
-    const hand=indices(count).map(i=>deck[(i+offset)%deck.length])
-    const order=shuffled(hand,random(hash(seed+biome*373+room*7+visit*8917)))
-    const pages=order.map(i=>pool[i].slice())
-    if (!room) {
-      // The first line is a familiar landmark for a new player. Thereafter
-      // five fresh openings rotate independently of the encounter layout.
-      const intros=[book.intro,...shuffled(extra.openings,random(hash(key+biome*851)))]
-      pages[0]=[...intros[visit%intros.length],...pages[0]]
-    }
-    if (original) {
-      const [oldScene,oldLine]=original
-      const oldOrder=shuffled(indices(ordinary.length),random(hash(seed+biome)))
-      const old=oldScene===-1?book.intro:oldScene===-2?book.boss:ordinary[oldOrder[oldScene%oldOrder.length]]
-      const line=old[oldLine]
-      if (!line || !pages[originalPage]) throw Error('Invalid saved line')
-      pages[originalPage].unshift(line)
-    }
-    this.lines=pages.map(group=>group.map(tokenize))
-    this.pages=this.lines.length
-    // Heavy swings, chimes and wards arrive on word endings. Count their
-    // density once per passage so a page of long words also gives the player
-    // a little more time per cast. No per-language difficulty switches.
-    const words=this.lines.flat(2)
-    const average=words.reduce((n,w)=>n+w.length,0)/words.length
-    this.attackTempo=Math.min(1.055,Math.max(.94,1+.067*(4.47-average)))
-    this.weights=this.lines.map(scene=>scene.reduce((n,line)=>n+line.length,0))
+  readonly weight: number
+  readonly source: Line[][]
+  private readonly trials:Line[]
+  private readonly counts: number[]
+  constructor(public lang:Lang, public stage:number) {
+    this.source=storyPages(lang,stage)
+    this.pages=this.source.length
+    this.trials=refrains[lang][Math.floor(stage/3)].map((s,i)=>parse(s,-i-1))
+    this.lines=this.source.map(page=>page.map(l=>l.tokens.map(t=>t.keys)))
+    this.counts=this.lines.map(scene=>scene.reduce((n,line)=>n+line.length,0))
+    const words=this.lines.slice(0,stage%3===2?-1:undefined).flat(2)
+    const letters=words.reduce((n,w)=>n+w.length,0)
+    // Keep the same damage budget per guardian in either translation.
+    // 1 ordinary strike per letter, 1 weighted finisher per whole word.
+    this.weight=letters*.72+words.length*1.38
+    this.attackTempo=Math.min(1.05,Math.max(.94,1+.065*(4.47-letters/words.length)))
   }
   part(scene:number) { return this.lines[scene] }
-  word(p:ScriptPosition) { return this.part(p.scene)[p.line][p.word] }
-  fraction(p:ScriptPosition) {
+  line(p:ScriptPosition) {
+    return p.trial!==undefined ? this.trials[p.trial%this.trials.length] : this.source[p.scene][p.line]
+  }
+  token(p:ScriptPosition){return this.line(p).tokens[p.word]}
+  word(p:ScriptPosition) { return this.token(p).keys }
+  endOfLine(p:ScriptPosition) {return p.word===this.line(p).tokens.length-1}
+  remaining(p:ScriptPosition) {
     const lines=this.part(p.scene)
-    let step=p.word+p.char/this.word(p).length
-    for(let i=0;i<p.line;i++)step+=lines[i].length
-    return step/this.weights[p.scene]
+    let n=lines[p.line].length-p.word
+    for(let i=p.line+1;i<lines.length;i++)n+=lines[i].length
+    return n
   }
-  changeLanguage(p: ScriptPosition) {
-    p.char = 0
-    p.previous = []
-    p.word = Math.min(p.word, this.part(p.scene)[p.line].length - 1)
+  fraction(p:ScriptPosition) {
+    if(p.trial!==undefined)return 0
+    return 1-(this.remaining(p)-p.char/this.word(p).length)/this.counts[p.scene]
   }
-  lastLine(p:ScriptPosition) {
-    return p.finish ? p.scene===p.finish[0] && p.line===p.finish[1] :
-      p.scene===this.lines.length-1 && p.line===this.lines[p.scene].length-1
-  }
-  lastWord(p:ScriptPosition) {
-    return this.lastLine(p) && p.word===this.lines[p.scene][p.line].length-1
-  }
-  // Leave enough words to lift the fingers even after a critical hit.
-  // Choose only an intact sentence boundary and never move it afterwards.
-  conclude(p:ScriptPosition) {
-    if(p.finish)return
-    const c={...p,previous:[] as string[]}
-    let letters=-p.char
-    for(;;) {
-      letters+=this.word(c).length
-      if(this.lastWord(c) || letters>=25 && c.word===this.part(c.scene)[c.line].length-1) {
-        p.finish=[c.scene,c.line]
-        return
-      }
-      this.next(c)
+  changeLanguage(p: ScriptPosition, origin:Chronicle) {
+    // Keep an exact bookmark until the next complete word. Rounding
+    // through two unequal lines must not rewind the reader on every toggle.
+    const mark=p.translation
+    p.translation={lang:origin.lang,word:p.word,char:p.char}
+    p.previous=[]
+    if(mark?.lang===this.lang){
+      p.word=mark.word
+      p.char=mark.char
+    }else{
+      p.char=0
+      p.word=Math.floor(p.word/origin.line(p).tokens.length*this.line(p).tokens.length)
     }
   }
-  next(p:ScriptPosition) {
+  lastLine(p:ScriptPosition) {
+    return p.trial===undefined && p.scene===this.pages-1 && p.line===this.lines[p.scene].length-1
+  }
+  lastWord(p:ScriptPosition) { return this.lastLine(p) && this.endOfLine(p) }
+  next(p:ScriptPosition, locked=false) {
     if(this.lastWord(p)) return false
-    const scene=this.part(p.scene)
-    p.previous.push(this.word(p))
-    if (p.previous.length > 4) p.previous.shift()
+    const line=this.line(p)
+    p.previous.push(this.token(p).raw)
+    if(p.previous.length>4) p.previous.shift()
     p.char=0
     p.fumbled=false
-    if (++p.word < scene[p.line].length) return true
+    delete p.translation
+    if(++p.word<line.tokens.length)return true
     p.word=0
-    if (++p.line < scene.length) return true
+    if(p.trial!==undefined) {
+      if(locked) p.trial++
+      else delete p.trial
+      return true
+    }
+    if(++p.line<this.source[p.scene].length)return true
     p.line=0
     p.scene++
+    if(locked && this.stage%3===2 && p.scene===this.pages-1)p.trial=0
     return true
   }
-  upcoming(p:ScriptPosition, count=10) {
+  upcoming(p:ScriptPosition, count=10, locked=false) {
     const c={...p,previous:[] as string[]}
     const result:string[]=[]
     for(let i=0;i<count;i++) {
       result.push(this.word(c))
-      if(!this.next(c))break
+      if(!this.next(c,locked))break
     }
     return result
   }

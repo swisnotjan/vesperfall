@@ -1,48 +1,46 @@
-/** Cut excerpts from the actual game tab. Preserve wall time and mixer output. */
-import { readFile,writeFile } from 'node:fs/promises'
-import { resolve } from 'node:path'
-import { execFileSync } from 'node:child_process'
+/** Cut the real-time in-game excerpts. All sounds are from the captured browser tab. */
+import {readFile,mkdir,writeFile} from 'node:fs/promises'
+import {resolve} from 'node:path'
+import {execFileSync} from 'node:child_process'
 import assert from 'node:assert/strict'
-const folder=resolve('qa/capture'+(process.argv.includes('second')?'-second':''))
-const shot=JSON.parse(await readFile(resolve(folder,'report.json'),'utf8'))
-const at=type=>shot.events.find(e=>e.type===type)?.at
-const hall=at('loot 1'),bridge=at('stage 1'),boss=at('stage 2'),victory=at('loot 2')
-assert.ok(10<hall && hall<bridge && bridge<boss && boss<victory)
-const round=t=>Math.round(t*30)/30
-const scenes=[[0,10.6],[(at('ending 0')??hall-9.2)-1.4,hall+1.85]]
-const bridgeMark=(at('ending 1')??boss-7.5)-1.3
-if(boss-bridge>32){
-  const last=Math.min((at('crossing 1')??bridge+15)+5.6,bridgeMark-.75)
-  scenes.push([last-10.8,last])
-}
-if(victory-boss<18)scenes.push([bridgeMark,victory+1.9])
-else scenes.push([bridgeMark,boss+1.15],[Math.min((at('ending 2')??victory-8)-1.4,victory-12.65),victory+1.9])
-const files=[],filters=[],parts=[],cuts=[]
-let run=0
-for(const [i,[start,stop]] of scenes.entries()){
-  const begin=round(start),end=round(Math.min(stop,shot.audioTime,shot.duration))
-  assert.ok(end>begin && begin>=(i?scenes[i-1][1]:0))
-  const length=end-begin
-  cuts.push({at:+run.toFixed(2),begin,end})
-  run+=length
-  files.push('-ss',String(begin),'-t',String(length),'-threads','2','-i',resolve(folder,'chapter.mp4'))
-  for (const track of ['v','a']){
-    const letter=track==='v'?'':'a',prefix=letter+'fade=t='
-    const fd=i===scenes.length-1?.48:.175
-    const fades=(i?[prefix+'in:d=0.16']:[]).concat(prefix+'out:st='+(length-fd)+':d='+fd)
-    const label='['+track+i+']'
-    filters.push('['+i+':'+track+']'+letter+'setpts=PTS-STARTPTS,'+fades.join(',')+label)
-    parts.push(label)
+import {clips} from './reel.mjs'
+
+const dir=resolve('qa/reel')
+const target=resolve('docs/gameplay.mp4')
+const args=['-hide_banner','-loglevel','error','-y','-filter_complex_threads','3']
+const filters=[]
+let total=0
+const timeline=[]
+for(const [i,clip] of clips.entries()){
+  const info=JSON.parse(await readFile(resolve(dir,clip.id+'.json'),'utf8'))
+  assert.equal(info.id,clip.id)
+  assert(info.encoded>3 && info.letters>=14 && info.errors.length===0)
+  args.push('-threads','2','-i',resolve(dir,clip.id+'.mp4'))
+  const t=info.encoded
+  const gap=clip.loot?.27:i===4||i===7?.2:.4
+  filters.push('['+i+':v]trim=duration='+t+',fps=30,settb=AVTB,setpts=PTS-STARTPTS,setsar=1,format=yuv444p'+
+    (i===0?',fade=in:d=.46':'')+'[v'+i+']')
+  filters.push('['+i+':a]atrim=duration='+t+',aresample=48000,asetpts=PTS-STARTPTS'+
+    (i===0?',afade=in:d=.3':'')+'[a'+i+']')
+  if(i){
+    const from=i===1?'0':'x'+(i-1)
+    filters.push('[v'+from+'][v'+i+']xfade=transition='+(i===1||clip.loot?'fadeblack':'fade')+':duration='+gap+':offset='+(total-gap).toFixed(5)+'[vx'+i+']')
+    filters.push('[a'+from+'][a'+i+']acrossfade=d='+gap+':c1=qsin:c2=qsin[ax'+i+']')
+    total-=gap
   }
+  timeline.push({id:clip.id,at:+total.toFixed(3),fps:info.fps,keys:info.letters})
+  total+=t
 }
-const out=resolve(folder,'highlights.mp4')
-filters.push(parts.join('')+'concat=n='+scenes.length+':v=1:a=1[shown][heard]')
-execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-y',...files,'-filter_complex',filters.join(';'),
-  '-map','[shown]','-map','[heard]','-c:v','libx264','-preset','fast','-threads','4','-pix_fmt','yuv420p',
-  '-r','30','-crf','18','-c:a','aac','-b:a','192k','-movflags','+faststart',out],{windowsHide:true,stdio:'inherit'})
-const probe=JSON.parse(execFileSync('ffprobe',['-v','error','-show_entries','stream=duration,codec_name,width,height,channels,sample_rate,avg_frame_rate',
-  '-of','json',out],{windowsHide:true,encoding:'utf8'}))
-for(const stream of probe.streams)assert.ok(Math.abs(+stream.duration-run)<.14)
-assert.deepEqual(probe.streams.map(s=>s.codec_name),['h264','aac'])
-console.log({cuts,streams:probe.streams,duration:run})
-await writeFile(resolve(folder,'cuts.json'),JSON.stringify({cuts,...probe},null,2))
+const last=clips.length-1
+filters.push('[vx'+last+']fade=out:st='+(total-.88).toFixed(5)+':d=.79,format=yuv420p[v]')
+filters.push('[ax'+last+']afade=out:st='+(total-1.08).toFixed(5)+':d=1[a]')
+await mkdir('docs',{recursive:true})
+args.push('-filter_complex',filters.join(';').replace(/:d=\./g,':d=0.'),'-map','[v]','-map','[a]','-c:v','libx264','-preset','medium','-crf','18','-threads','4','-c:a','aac','-b:a','192k','-movflags','+faststart',target)
+execFileSync('ffmpeg',args,{windowsHide:true,stdio:'inherit'})
+const metadata=JSON.parse(execFileSync('ffprobe',['-v','error','-show_entries','stream=codec_name,avg_frame_rate,duration,width,height','-of','json',target],{encoding:'utf8',windowsHide:true}))
+const [picture,mix]=metadata.streams
+assert(picture.width===1280 && picture.height===720 && picture.codec_name==='h264')
+assert(mix.codec_name==='aac' && Math.abs(+picture.duration-mix.duration)<.20)
+assert(Math.abs(+picture.duration-total)<.2)
+await writeFile(resolve(dir,'cuts.json'),JSON.stringify({timeline,metadata},null,2))
+console.log(target,metadata)
