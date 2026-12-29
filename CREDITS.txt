@@ -1,6 +1,6 @@
-VESPERFALL
+VESPERFALL · THE LAST WORD
 Original bilingual text, game design and programming created for this game.
-Environment, character animations, equipment and visual effects created with OpenAI ImageGen.
+Environments, story illustrations, portraits, character animations, equipment and effects created with OpenAI ImageGen.
 Score, ambience and original sound design created with OpenAI Sound.
 
 Additional sound samples • CC0 1.0 • https://creativecommons.org/publicdomain/zero/1.0/
