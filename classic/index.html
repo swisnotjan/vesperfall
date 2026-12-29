@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#090817" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="description" content="Пиксельная ролевая игра о рыцаре и шести голосах. Type the chronicle to return the six voices." />
+  <title>Vesperfall · Пепельный звон</title>
+  <link rel="icon" type="image/png" href="./ui/knight.png" />
+  <script type="module" crossorigin src="./assets/index-BRZzG5Mg.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/engine-DXXWZowi.js">
+  <link rel="stylesheet" crossorigin href="./assets/index-Bf_BxQQa.css">
+</head>
+<body>
+  <main id="game">
+    <div id="world" aria-hidden="true"></div>
+    <div id="shade"></div>
+    <div id="hud"></div>
+    <div id="overlays"></div>
+    <input id="saveFile" type="file" accept=".json,application/json" hidden />
+    <input id="touchkeys" type="text" aria-label="Печать" inputmode="text" enterkeyhint="next" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" tabindex="-1"/>
+    <section id="loading" role="status"><img src="./ui/item-12.png" alt=""><span>Vesperfall</span><i></i></section>
+  </main>
+  <script>
+    // Double-clicking the source tree should lead to the self-contained game.
+    // In the portable edition there is no external module to load.
+    if (location.protocol === 'file:') {
+      const entry = document.querySelector('script[type="module"][src]')
+      if (entry?.getAttribute('src') === './src/main.ts') location.replace('./Vesperfall.html')
+      else if (entry) {
+        const loader = document.getElementById('loading')
+        loader.classList.add('error')
+        loader.textContent = 'Это версия для сайта. Для игры с диска откройте Vesperfall.html. Open Vesperfall.html to play offline.'
+      }
+    }
+  </script>
+</body>
+</html>
