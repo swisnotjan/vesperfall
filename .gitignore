@@ -1,0 +1,9 @@
+node_modules/
+dist/
+*.log
+art/reference/
+art/audio/
+qa/
+Vesperfall-web*.zip
+.env*
+*.local

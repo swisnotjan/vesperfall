@@ -1,0 +1,19 @@
+VESPERFALL
+Original bilingual text, game design and programming created for this game.
+Environment, character animations, equipment and visual effects created with OpenAI ImageGen.
+Score, ambience and original sound design created with OpenAI Sound.
+
+Additional sound samples • CC0 1.0 • https://creativecommons.org/publicdomain/zero/1.0/
+Kenney Vleugels — Interface Sounds, Impact Sounds and RPG Audio
+https://kenney.nl/assets/interface-sounds
+https://kenney.nl/assets/impact-sounds
+https://opengameart.org/content/50-rpg-sound-effects
+artisticdude — https://opengameart.org/content/rpg-sound-pack
+StarNinjas — https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes
+rubberduck — https://opengameart.org/content/80-cc0-rpg-sfx
+faxcorp — https://opengameart.org/content/electricity-game-sound-pack
+
+Pixellari by Zacchary Dempsey-Plante, Cyrillic by YuRaNnNzZZ
+https://github.com/YuRaNnNzZZ/PixellariCyrillic
+Tiny5, Pixelify Sans • SIL Open Font License 1.1 • see fonts/OFL files
+Phaser • MIT • see Phaser-LICENSE.md

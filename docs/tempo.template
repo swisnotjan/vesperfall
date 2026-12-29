@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vesperfall · Темп прохождения</title>
+<style>
+:root {color-scheme:light dark;--old:var(--chart-3,#a68451);--now:var(--chart-2,#3f9f92);--soft:var(--muted-foreground,GrayText);--line:var(--border,rgba(137,137,144,.3))}
+* {box-sizing:border-box}
+body {font:14px/1.35 var(--font-sans,system-ui,sans-serif);color:var(--foreground,CanvasText);margin:0;font-variant-numeric:tabular-nums}
+main {max-width:740px;margin:0 auto}
+nav,.tabs,.picks,.info {display:flex;align-items:center;gap:4px}
+nav {justify-content:space-between;flex-wrap:wrap;margin-bottom:12px}
+.tabs {border-radius:var(--radius,9px);background:var(--secondary,rgba(128,128,128,.1));padding:3px}
+button,select{cursor:pointer;font:inherit;font-weight:540;color:inherit;border:0;border-radius:calc(var(--radius,9px)*.65);height:30px;background:transparent;padding:0 10px}
+button[aria-pressed=true] {background:var(--card,Canvas);box-shadow:0 1px 3px #0001,0 0 0 1px var(--line);font-weight:680}
+button:hover {color:var(--primary,inherit);box-shadow:0 0 0 1px var(--line)}
+select{font-size:13px;border:1px solid var(--line);max-width:135px;color:inherit}
+option{background:var(--card,Canvas);color:var(--foreground,CanvasText)}
+.picks{display:grid;grid-template-columns:repeat(8,1fr);margin:0 0 5px}
+.picks button {border:1px solid var(--line);padding:0 5px}
+.picks button[aria-pressed=true] {background:color-mix(in srgb,var(--now) 14%,transparent);border-color:var(--now);box-shadow:none}
+.info {margin-bottom:13px;color:var(--soft);font-size:12px;min-height:33px;flex-wrap:wrap;justify-content:space-between}
+.info span {white-space:nowrap}
+figure {height:91px;margin:0 0 7px;display:grid;grid-template-rows:23px 26px 26px;gap:3px}
+figcaption {font-weight:640}
+.row {display:grid;grid-template-columns:54px minmax(0,1fr) 105px;align-items:center;gap:10px;font-size:13px}
+.row span {color:var(--soft)}
+.row b {text-align:right;font-size:14px;font-weight:600;white-space:nowrap}
+.bar {height:13px;overflow:hidden;border-radius:2px;background:color-mix(in srgb,var(--soft) 10%,transparent)}
+.bar div {height:100%;background:var(--old);border-radius:2px}
+.new .bar div {background:var(--now)}
+.metrics{display:flex;justify-content:space-around;gap:16px;border-top:1px solid var(--line);padding-top:12px;text-align:center}
+.metrics span {font-size:12px;color:var(--soft)}
+.metrics b {display:block;margin-top:3px;font-size:17px;font-weight:620;letter-spacing:-.3px}
+.metrics i {color:var(--soft);font:inherit;padding:0 .4em}
+small {display:block;font-size:12px;color:var(--soft);line-height:1.45;margin:12px 0 0}
+@media(max-width:500px){
+ body {font-size:13px}
+ button,select {font-size:12px;padding:0 6px}
+ select {max-width:98px}
+ .tabs {gap:0}
+ .metrics {gap:6px}
+ .metrics b{font-size:14px}
+ .metrics span{font-size:11px}
+ .metrics i {padding:0 .22em}
+ .row {grid-template-columns:45px minmax(0,1fr) 92px;gap:8px}
+ .row b{font-size:13px}
+ .info{font-size:11px;gap:3px;min-height:30px}
+ .picks {gap:3px}
+ .picks button{padding:0 2px}
+}
+</style>
+</head>
+<body>
+<main>
+<nav>
+<div class="tabs" role="group" aria-label="Сложность">
+<button data-mode="story">Сказание</button>
+<button data-mode="normal">Поход</button>
+<button data-mode="nightmare">Кошмар</button>
+</div>
+<select aria-label="Язык текста" id="lang"><option>RU + EN</option><option>Русский</option><option>English</option></select>
+</nav>
+<div class="picks" id="picks" role="group" aria-label="Заданный темп в знаках в минуту"></div>
+<div class="info"><span id="target"></span><span id="error"></span></div>
+<section aria-live="polite">
+<div id="bars"></div>
+<div id="metrics" class="metrics"></div>
+<small id="foot"></small>
+</section>
+</main>
+<script>
+const data=/*RESULTS*/[]
+const el=id=>document.getElementById(id)
+const f=n=>n==null?'—':n.toLocaleString('ru-RU')
+const label=t=>t==null?'—':t<60?t+' с':t<3600?Math.floor(t/60)+' мин '+String(t%60).padStart(2,'0')+' с':Math.floor(t/3600)+' ч '+String(Math.floor(t%3600/60)).padStart(2,'0')+' мин'
+let mode='normal',speed=310
+function render(){
+  const item=data.find(d=>d.mode===mode && d.speed===speed)
+  for(const b of document.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String(b.dataset.mode===mode))
+  for(const b of document.querySelectorAll('[data-rate]'))b.setAttribute('aria-pressed',String(+b.dataset.rate===speed))
+  const [a,b]=item.stats[el('lang').selectedIndex]
+  el('target').textContent='Задано '+speed+' зн/мин'
+  el('error').textContent='Вероятность опечатки '+(item.errors*100).toLocaleString('ru-RU')+'%'
+  el('bars').innerHTML=['Время в первом зале','Время до победы'].map((name,i)=>{
+    const max=Math.max(1,a[i],b[i])
+    return '<figure><figcaption>'+name+'</figcaption>'+[a,b].map((x,j)=>
+     '<div class="row '+(j?'new':'old')+'"><span>'+(j?'Теперь':'Было')+'</span><div class="bar"><div style="width:'+100*x[i]/max+'%"></div></div><b>'+label(x[i])+'</b></div>').join('')+'</figure>'
+  }).join('')
+  const m=(name,i)=>'<div><span>'+name+'</span><b>'+f(a[i])+'<i>→</i>'+f(b[i])+'</b></div>'
+  el('metrics').innerHTML=m('Слов до победы',2)+m('Прошли зал',6)+m('Побед из '+b[4],3)
+  el('foot').textContent='По '+b[4]+' симуляций в каждой версии. Время и слова усреднены по завершённым этапам или победам. Время выбора добычи исключено.'+([a[0],a[1],b[0],b[1]].includes(null)?' Прочерк означает, что успешных попыток не было.':'')
+}
+function changeMode(value){
+ mode=value
+ const items=data.filter(x=>x.mode===mode)
+ if(!items.some(x=>x.speed===speed))speed=mode==='nightmare'?440:mode==='story'?55:310
+ el('picks').style.gridTemplateColumns='repeat('+items.length+', minmax(0,1fr))'
+ el('picks').innerHTML=items.map(x=>'<button data-rate="'+x.speed+'">'+x.speed+'</button>').join('')
+ render()
+}
+document.addEventListener('click',ev=>{
+ if(ev.target.dataset.mode)changeMode(ev.target.dataset.mode)
+ if(ev.target.dataset.rate){speed=+ev.target.dataset.rate;render()}
+})
+el('lang').addEventListener('change',render)
+changeMode('normal')
+</script>
+</body>
+</html>

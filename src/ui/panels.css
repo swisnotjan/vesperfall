@@ -1,0 +1,156 @@
+.veil {position:absolute;inset:0;background:#06050dd9; pointer-events:auto; overflow-y:auto; overscroll-behavior:contain; scrollbar-color:var(--line) var(--night); scrollbar-width:thin; animation:fader .18s steps(6); text-shadow:0 2px #090611}
+.veilBody { min-height:100%;display:flex;align-items:center;justify-content:center; padding:24px 18px }
+@keyframes fader { from{opacity:0}to{opacity:1} }
+.panel { --u:clamp(16px,min(1.46vw,2.52vh),25px); position:relative; font-size:var(--u); text-align:center; width:min(27em,94vw); background:linear-gradient(#1b1622f5,#100e19fc 29%,#100e19fc); padding:1.75em 1.65em 1.28em; box-shadow:0 0 0 2px #946840,0 0 0 5px #0e0a13,0 0 0 6px #513829,0 12px 32px #0006; outline:1px solid #73554073; outline-offset:-6px }
+.panel:before,.panel:after {content:"";position:absolute;pointer-events:none;left:-3px;right:-3px;height:7px;top:-3px;background:linear-gradient(to right,#dbab69 7px, transparent 7px calc(100% - 7px),#dbab69 calc(100% - 7px))}
+.panel:after { top:auto;bottom:-3px }
+.panel h1 { font-size:1.73em; color:#ffe2ae; letter-spacing:.015em; display:flex; align-items:center; justify-content:center; gap:.45em; margin:0 auto .64em; line-height:1 }
+.panel h1 .fin { width:1.75em }
+.panel .kicker { color:var(--gold); margin:.28em auto .92em; font-size:1em;line-height:1.15 }
+.modalClose { position:absolute; top:.76em; right:.76em; height:1.65em;width:1.65em; color:#b79f84; display:grid;place-items:center;z-index:1 }
+.modalClose .icon { width:.86em }
+.panel .numbers {display:flex;justify-content:space-evenly; gap:.67em;padding:.95em .07em; margin:1em auto 1.1em; border-block:1px solid #58403880; font-variant-numeric:tabular-nums }
+.stat { display:flex; flex-direction:column; gap:.23em; align-items:center; line-height:1 }
+.stat strong { font-family:var(--digits); font-size:1.36em;color:#ffdf9a }
+.stat small { color:#b6a89b;font-size:.81em }
+.numbers.small { font-size:.96em; border:0; margin:.73em auto 0; padding:.4em 0 }
+.menu-list {display:grid; margin:0 auto .56em; width:100%; gap:.22em }
+.opt,.forgeBuy,.setting,.chapter { display:flex; gap:.72em; align-items:center; justify-content:flex-start; padding:.62em .8em; min-height:2.2em; color:#e4d3bb; text-align:left; width:100%; line-height:1.05 }
+.opt .icon,.forgeBuy .icon { color:var(--gold);margin-top:-.14em; width:.9em }
+.opt:not(:disabled):hover,.setting:hover,.chapter:hover:not(:disabled),.forgeBuy.can:hover { background:#312531; color:var(--warm) }
+.opt.main {background:#4a2d24;box-shadow:inset 0 0 0 2px #9a6641;color:#ffdc95;}
+.opt.main:hover:not(:disabled) {background:#63372a;box-shadow:inset 0 0 0 2px #d59857;color:#ffedc9}
+.opt.quiet { color:var(--dim); justify-content:center;width:max-content;max-width:100%;margin:.65em auto 0; font-size:.95em }
+#overlays kbd {font: .84em/1 var(--f); padding:.25em .38em .17em; min-width:1.55em; background:#0c0912a8; border:1px solid #89705a; box-shadow:0 2px #5d4334; color:#cfa573; display:inline-grid; place-items:center; margin-left:auto; text-align:center }
+#overlays .currency {color:#ffd17a; display:inline-flex; align-items:center; gap:.18em; font-family:var(--digits); font-size:1.08em;white-space:nowrap;line-height:1}
+#overlays .currency .icon {color:#ff994b; height:.85em}
+.opt>.currency {margin-left:auto}
+.footnote {text-align:center; font-size:.79em; color:#a3948d; line-height:1.24; margin:.61em auto 0;max-width:34em}
+.copy { margin:.63em auto 1em;color:var(--pale);font-size:1em; line-height:1.3;max-width:34em }
+.copy.omen { font-size:.9em; margin:.67em auto; max-width:23em }
+.copy.omen b { display:block; margin-bottom:.21em; color:var(--warm) }
+.row-btn {display:flex;justify-content:space-between;align-items:center;gap:.45em;width:100%; margin-top:.66em}
+.row-btn .opt {margin:.3em 0 0;justify-content:center;gap:.57em;width:auto}
+.row-btn .opt .currency {font-size:1.1em}
+.row-btn .opt.main {padding: .67em 1.3em}
+.bag .panel,.forge .panel,.help .panel,.settings .panel { width:min(33em,94vw) }
+.kits {display:grid;gap:0; text-align:left; }
+.kit { display:grid;grid-template-columns:3em 1fr;align-items:center; min-height:4.45em;gap:.93em;border-bottom:1px solid #4d3e364d; padding:.35em .14em }
+.kit .item {width:2.65em; margin:0 auto; filter:drop-shadow(2px 3px #0006)}
+.kit>div {display:grid; gap:.21em }
+.kit small,.kit span {font-size:.87em;color:var(--pale);line-height:1.12}
+.kit small {color:var(--dim);font-size:.8em}
+.kit b {color:var(--tier); font-size:1.07em}
+.kit.empty {color:#948786;min-height:3.37em}
+.kit.empty .icon {opacity:.67; margin:auto; font-size:1.35em}
+.forgeTop {font-size:1.35em;}
+.forgeList {margin-top:1em;display:grid;gap:.34em}
+.forgeBuy {display:grid; grid-template-columns:1.44em 1fr 3em; padding:.67em .5em; border-top:1px solid #73534357}
+.forgeBuy:disabled {opacity:.85}
+.forgeBuy>.icon {font-size:1.23em}
+.passive {display:grid;gap:.27em;line-height:1.12}
+.passive b {display:flex;align-items:center; gap:.65em}
+.passive b>span {display:flex;gap:3px}
+.passive .lit {--gem:#ffbc53;--gem-edge:#fff2ba}
+.passive small {color:var(--dim); font-size:.89em}
+.buyCost {justify-self:end}
+.forgeBuy.can .buyCost {background:#483024;padding:.4em .5em;box-shadow:inset 0 0 0 1px #b37b4c}
+.forgeBuy:disabled .currency {opacity:.67}
+.guide {text-align:left; margin:0 auto; font-size:1em; line-height:1.24;color:var(--pale)}
+.guide p {margin-top:.7em}
+.guide p b {color:var(--warm);display:inline-block;margin-right:.65em}
+.setting {width:100%;justify-content:space-between;border-bottom:1px solid #61443868;padding:.81em .37em;gap:.36em}
+.setting b,.setting output {color:var(--warm)}
+.paceNote {color:#bda78d;font-size:.81em;line-height:1.24;text-align:left;padding:.28em .42em .17em}
+.setting[aria-checked=false] b {color:var(--dim)}
+.setting>div {display:flex;align-items:center; gap:.5em; flex:1;justify-content:flex-end}
+.setting output {font:1.15em/1 var(--digits);width:2.32em; text-align:right}
+input[type=range] {appearance:none;background:#49353c; border-block:1px solid #704f43; height:7px;width:min(8.7em,26vw); cursor:pointer}
+input[type=range]::-webkit-slider-thumb {appearance:none; width:11px;height:18px;background:#dba86c;box-shadow:0 2px #966043}
+input[type=range]::-moz-range-thumb {width:11px;height:18px;border:0;border-radius:0;background:#dba86c;box-shadow:0 2px #966043}
+.chapterList {display:grid;gap:4px;}
+.chapter span { width:1.4em;font-size:1em;color:var(--warm)}
+.chapter .icon {margin-left:auto;color:var(--gold);width:.84em}
+.chapter.here {background:#30222a}
+.panel.open-panel { background:none;box-shadow:none;outline:none;width:min(42em,97vw); padding:1em .3em}
+.panel.open-panel:before,.panel.open-panel:after {display:none}
+.loot,.victory,.fallen {background:linear-gradient(#06050ee8,#070510b8 45%,#06050ef2)}
+.open-panel h1 {font-size:2em; margin-bottom:.35em}
+.epilogue {font-size:1.05em; max-width:32em;text-wrap:balance;color:#e8d9bf}
+.offers {display:grid;grid-template-columns:repeat(2,1fr);gap:1.13em;margin:1.16em 0}
+.lootCard {background:#15121ef5; position:relative; border:2px solid #735544; display:flex; align-items:center; flex-direction:column; padding:1.12em 1.22em 1em; outline:1px solid #392933; outline-offset:-6px; color:var(--ink);gap:.59em;line-height:1.1}
+.lootCard:hover,.lootCard.selected,.lootCard:focus-visible { background:linear-gradient(#251d25,#19141e 67%);border-color:#d29551;outline-color:#745342; box-shadow:0 0 0 2px #120f19,0 0 0 3px #775231,0 9px 26px #0d0715;position:relative;top:-3px }
+.lootCard.selected:before {content:'';position:absolute;left:calc(50% - 5px);top:-6px; background:#ffcf77;width:10px;height:10px;clip-path:polygon(40% 0,60% 0,60% 20%,80% 20%,80% 40%,100% 40%,100% 60%,80% 60%,80% 80%,60% 80%,60% 100%,40% 100%,40% 80%,20% 80%,20% 60%,0 60%,0 40%,20% 40%,20% 20%,40% 20%) }
+.lootType { color:var(--tier); font-size:.87em }
+.lootPic {display:grid;place-items:center;width:100%;height:5.7em;background:radial-gradient(closest-side, color-mix(in srgb,var(--tier) 16%, transparent),transparent)}
+.lootCard .item {width:4.7em;filter:drop-shadow(0 5px #08071089)}
+.lootCard strong {color:var(--tier);font-size:1.31em}
+.lootCard .desc {color:#f3e7d0;text-wrap:balance;min-height:2.5em}
+.worn {color:#b4a49a;font-size:.85em;border-top:1px solid #544138;margin-bottom:auto;width:100%;padding-top:.75em}
+.worn em {display:block;color:#a49a97;font-style:normal;font-size:.95em;margin-top:.3em}
+.equip,.scrap {display:flex;align-items:center;justify-content:center;gap:.5em;margin-top:.34em;color:#eac18a}
+#overlays .equip kbd,#overlays .scrap kbd {margin-left:0}
+.scrap {width:max-content;margin:.2em auto;max-width:100%; flex-wrap:wrap}
+.scrap .heal {color:#a6d599}
+.open-panel .numbers {background:#0b0a15a6;justify-content:space-around}
+.endItem { width:4.6em; margin-bottom:.82em;filter:drop-shadow(0 0 24px #fd94278c) }
+.fallen .endItem {filter:grayscale(.45) drop-shadow(0 0 14px #b5342c9c);transform:rotate(146deg)}
+.open-panel .menu-list {margin:1.12em auto 0;width:min(20em,84vw)}
+.open-panel .menu-list .quiet {margin:0 auto}
+.fallen .menu-list .opt:nth-of-type(2),.victory .menu-list .opt:nth-of-type(2){background:#100d18a8}
+
+
+.voices .panel { width:min(34em,94vw) }
+.kit.voice { width:100%; text-align:left; grid-template-columns:3em 1fr 1.3em; padding:.46em .16em; gap:.77em; min-height:3.74em; border-bottom:1px solid #73554073 }
+.kit.voice .icon { width:.85em; fill:var(--gold); color:var(--gold) }
+.kit.voice.active { background:linear-gradient(to right,#48302a80,transparent 95%) }
+.kit.voice:hover { background:#312531 }
+.kit.voice .item { width:2.43em }
+.kit.voice .gem { --s:10px;justify-self:center }
+.rewardVoice { display:flex; justify-content:center; align-items:center; gap:.82em; margin:.48em auto; color:var(--tier); max-width:32em; line-height:1.15; font-size:.94em; text-wrap:balance }
+.rewardVoice img { width:2.16em;height:2.16em }
+@media (max-height:575px) {
+  .rewardVoice {font-size:.87em;margin:.2em auto}
+  .rewardVoice img {width:1.56em;height:1.56em}
+}
+
+
+.panel .inscription { display:flex;align-items:center;gap:.45em;color:var(--tier);font-size:.92em;line-height:1.04;margin-top:.18em }
+.lootCard .inscription { justify-content:center }
+.inscription .gem { --s:6px; flex:none }
+#overlays .bag-actions .opt {margin:.3em 0; gap:.3em;padding:.6em .4em}
+.archive .panel { width:min(30em,94vw) }
+.letters .panel { width:min(33em,94vw) }
+.letters .panel h1 { font-size:1.55em }
+.letterArt {height:clamp(4.5em,14vh,6.6em);position:relative;background:#0c0914;overflow:hidden;border-block:1px solid #aa7348a6}
+.letterArt .landscape {width:100%;height:100%;object-fit:cover;object-position:50% 20%;image-rendering:pixelated;opacity:.81}
+.letterArt .seal {position:absolute;width:3em;left:50%;top:50%;transform:translate(-50%,-50%);filter:drop-shadow(0 2px 3px #090617) drop-shadow(0 1px 9px #0e081a)}
+.leafTitle {display:grid;grid-template-columns:3em 1fr 3em;align-items:center;margin-top:.54em;min-height:2em}
+.leafTitle b {color:#ffd17e;font-size:1.16em}
+.pageTurn {display:grid;place-items:center;min-height:2.4em;color:var(--gold)}
+.pageTurn .icon {width:1em}
+.pageTurn.left .icon {transform:scaleX(-1)}
+.letterPage p {font-size:1.015em;line-height:1.27;text-align:left;color:#e3d6c3;margin:.64em 0;overflow-wrap:break-word}
+.letterPage p:first-of-type::first-letter {color:var(--warm)}
+.letterPage p:last-of-type {margin-bottom:0}
+@media(max-height:500px){
+  .letterArt {height:3.2em}
+  .letterArt .seal {width:2.5em}
+  .letterPage p {margin:.44em 0}
+}
+.codex { display:grid; grid-template-columns:repeat(4,1fr); gap:.45em; max-width:19em; margin:auto }
+.codex button {position:relative; height:min(8vh,3.8em); min-height:2.7em; background:#0b0a12; box-shadow:inset 0 0 0 1px #463442; display:grid; place-items:center }
+.codex button.known:after {content:"";position:absolute;bottom:2px;left:25%;right:25%;height:2px;background:var(--tier)}
+.codex .unknown .item {filter:brightness(.34) grayscale(100%);opacity:.48}
+.codex button:hover,.codex button[aria-pressed=true] {box-shadow:inset 0 0 0 2px var(--tier);background:#352230}
+.codex button[aria-pressed=true] .item {transform:translateY(-2px)}
+.codex .item {height:min(6vh,2.65em);width:auto;min-height:1.9em}
+#record {min-height:6.48em;margin-top:.64em;display:grid;align-content:center;border-block:1px solid #73554073}
+#record .kit {text-align:left;border:0}
+#record .yet {color:var(--dim)}
+@media(max-width:470px){
+  #overlays .bag-actions .opt {padding:.6em .13em; font-size:.88em}
+  .bag-actions .opt>.icon {display:none}
+  .bag-actions kbd {display:none}
+  .lootCard .inscription {font-size:.93em}
+}

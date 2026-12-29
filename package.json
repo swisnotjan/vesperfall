@@ -1,0 +1,51 @@
+{
+  "name": "vesperfall",
+  "version": "1.0.0",
+  "description": "An isometric typing action RPG in two languages",
+  "directories": {
+    "doc": "docs",
+    "test": "tests"
+  },
+  "scripts": {
+    "test": "node --import tsx --test tests/*.test.mjs",
+    "dev": "vite",
+    "check": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "portable": "npm run build && node scripts/portable.mjs",
+    "art": "node scripts/pack-art.mjs",
+    "qa": "node scripts/inspect.mjs sizes",
+    "balance": "node --import tsx scripts/balance.mjs",
+    "package": "npm run portable && node scripts/archive.mjs",
+    "qa:profiles": "node --import tsx scripts/profiles.mjs 12",
+    "qa:actors": "node --import tsx scripts/actor-verify.mjs --browser",
+    "qa:audio": "node scripts/audio-test.mjs && node scripts/media-test.mjs",
+    "qa:layout": "node scripts/screens.mjs && node scripts/screens.mjs firefox out=fire-scr",
+    "qa:save": "node scripts/fate.mjs && node scripts/fate.mjs firefox",
+    "qa:begin": "node scripts/onboarding.mjs && node scripts/onboarding.mjs firefox",
+    "qa:motion": "node --import tsx scripts/crowds.mjs 14 && node scripts/motion-review.mjs && node scripts/motion-review.mjs motion-firefox firefox",
+    "qa:frames": "node scripts/frametime.mjs",
+    "qa:ends": "node scripts/transitions.mjs && node scripts/transitions.mjs firefox",
+    "qa:stress": "node --import tsx scripts/profiles.mjs 12 all stress",
+    "qa:recover": "node --import tsx scripts/profiles.mjs 12 recover recover",
+    "qa:dist": "node scripts/distribution.mjs && node scripts/media-test.mjs file",
+    "qa:play": "node scripts/playthrough.mjs lang=ru ms=205 retry=3 out=knight-ru && node scripts/playthrough.mjs firefox strict lang=en ms=180 retry=3 out=knight-en"
+  },
+  "license": "UNLICENSED",
+  "type": "module",
+  "private": true,
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "esbuild": "^0.27.7",
+    "playwright": "^1.58.2",
+    "sharp": "^0.35.6",
+    "tsx": "^4.23.17",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.8"
+  },
+  "dependencies": {
+    "@fontsource/pixelify-sans": "^6.0.0",
+    "@fontsource/tiny5": "^6.0.1",
+    "phaser": "^3.90.0"
+  }
+}

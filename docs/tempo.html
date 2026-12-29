@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vesperfall · Темп прохождения</title>
+<style>
+:root {color-scheme:light dark;--old:var(--chart-3,#a68451);--now:var(--chart-2,#3f9f92);--soft:var(--muted-foreground,GrayText);--line:var(--border,rgba(137,137,144,.3))}
+* {box-sizing:border-box}
+body {font:14px/1.35 var(--font-sans,system-ui,sans-serif);color:var(--foreground,CanvasText);margin:0;font-variant-numeric:tabular-nums}
+main {max-width:740px;margin:0 auto}
+nav,.tabs,.picks,.info {display:flex;align-items:center;gap:4px}
+nav {justify-content:space-between;flex-wrap:wrap;margin-bottom:12px}
+.tabs {border-radius:var(--radius,9px);background:var(--secondary,rgba(128,128,128,.1));padding:3px}
+button,select{cursor:pointer;font:inherit;font-weight:540;color:inherit;border:0;border-radius:calc(var(--radius,9px)*.65);height:30px;background:transparent;padding:0 10px}
+button[aria-pressed=true] {background:var(--card,Canvas);box-shadow:0 1px 3px #0001,0 0 0 1px var(--line);font-weight:680}
+button:hover {color:var(--primary,inherit);box-shadow:0 0 0 1px var(--line)}
+select{font-size:13px;border:1px solid var(--line);max-width:135px;color:inherit}
+option{background:var(--card,Canvas);color:var(--foreground,CanvasText)}
+.picks{display:grid;grid-template-columns:repeat(8,1fr);margin:0 0 5px}
+.picks button {border:1px solid var(--line);padding:0 5px}
+.picks button[aria-pressed=true] {background:color-mix(in srgb,var(--now) 14%,transparent);border-color:var(--now);box-shadow:none}
+.info {margin-bottom:13px;color:var(--soft);font-size:12px;min-height:33px;flex-wrap:wrap;justify-content:space-between}
+.info span {white-space:nowrap}
+figure {height:91px;margin:0 0 7px;display:grid;grid-template-rows:23px 26px 26px;gap:3px}
+figcaption {font-weight:640}
+.row {display:grid;grid-template-columns:54px minmax(0,1fr) 105px;align-items:center;gap:10px;font-size:13px}
+.row span {color:var(--soft)}
+.row b {text-align:right;font-size:14px;font-weight:600;white-space:nowrap}
+.bar {height:13px;overflow:hidden;border-radius:2px;background:color-mix(in srgb,var(--soft) 10%,transparent)}
+.bar div {height:100%;background:var(--old);border-radius:2px}
+.new .bar div {background:var(--now)}
+.metrics{display:flex;justify-content:space-around;gap:16px;border-top:1px solid var(--line);padding-top:12px;text-align:center}
+.metrics span {font-size:12px;color:var(--soft)}
+.metrics b {display:block;margin-top:3px;font-size:17px;font-weight:620;letter-spacing:-.3px}
+.metrics i {color:var(--soft);font:inherit;padding:0 .4em}
+small {display:block;font-size:12px;color:var(--soft);line-height:1.45;margin:12px 0 0}
+@media(max-width:500px){
+ body {font-size:13px}
+ button,select {font-size:12px;padding:0 6px}
+ select {max-width:98px}
+ .tabs {gap:0}
+ .metrics {gap:6px}
+ .metrics b{font-size:14px}
+ .metrics span{font-size:11px}
+ .metrics i {padding:0 .22em}
+ .row {grid-template-columns:45px minmax(0,1fr) 92px;gap:8px}
+ .row b{font-size:13px}
+ .info{font-size:11px;gap:3px;min-height:30px}
+ .picks {gap:3px}
+ .picks button{padding:0 2px}
+}
+</style>
+</head>
+<body>
+<main>
+<nav>
+<div class="tabs" role="group" aria-label="Сложность">
+<button data-mode="story">Сказание</button>
+<button data-mode="normal">Поход</button>
+<button data-mode="nightmare">Кошмар</button>
+</div>
+<select aria-label="Язык текста" id="lang"><option>RU + EN</option><option>Русский</option><option>English</option></select>
+</nav>
+<div class="picks" id="picks" role="group" aria-label="Заданный темп в знаках в минуту"></div>
+<div class="info"><span id="target"></span><span id="error"></span></div>
+<section aria-live="polite">
+<div id="bars"></div>
+<div id="metrics" class="metrics"></div>
+<small id="foot"></small>
+</section>
+</main>
+<script>
+const data=[{"mode":"story","speed":55,"errors":0.07,"stats":[[[44,1075,158,24,24,51,24],[456,8519,1328,23,24,50,24]],[[45,1073,147,12,12,51,12],[427,8301,1197,12,12,50,12]],[[43,1077,169,12,12,51,12],[485,8757,1470,11,12,51,12]]]},{"mode":"story","speed":85,"errors":0.06,"stats":[[[35,774,176,24,24,79,24],[294,5517,1337,24,24,78,24]],[[34,778,164,12,12,79,12],[273,5366,1199,12,12,78,12]],[[37,771,187,12,12,79,12],[315,5669,1475,12,12,78,12]]]},{"mode":"normal","speed":85,"errors":0.06,"stats":[[[32,818,199,2,24,78,24],[null,null,null,0,24,77,0]],[[32,null,null,0,12,78,12],[null,null,null,0,12,77,0]],[[33,818,199,2,12,79,12],[null,null,null,0,12,76,0]]]},{"mode":"normal","speed":115,"errors":0.05,"stats":[[[28,639,194,18,24,107,24],[375,null,null,0,24,106,23]],[[27,642,181,9,12,106,12],[357,null,null,0,12,106,11]],[[28,636,207,9,12,107,12],[393,null,null,0,12,106,12]]]},{"mode":"normal","speed":145,"errors":0.05,"stats":[[[23,544,208,22,24,134,24],[300,4882,1963,12,24,133,24]],[[22,546,193,10,12,134,12],[285,4778,1818,8,12,133,12]],[[24,542,220,12,12,134,12],[314,5089,2253,4,12,133,12]]]},{"mode":"normal","speed":180,"errors":0.04,"stats":[[[19,456,214,24,24,167,24],[237,3919,2033,21,24,167,24]],[[19,456,198,12,12,167,12],[225,3785,1804,10,12,167,12]],[[20,457,230,12,12,168,12],[248,4041,2241,11,12,167,12]]]},{"mode":"normal","speed":235,"errors":0.035,"stats":[[[16,369,224,24,24,218,24],[182,3006,2024,23,24,217,24]],[[16,368,207,12,12,218,12],[173,2904,1795,11,12,217,12]],[[16,369,241,12,12,219,12],[192,3099,2234,12,12,218,12]]]},{"mode":"normal","speed":310,"errors":0.035,"stats":[[[13,304,237,24,24,284,24],[140,2306,2002,23,24,283,24]],[[13,306,220,12,12,283,12],[133,2240,1797,12,12,282,12]],[[13,302,255,12,12,285,12],[148,2378,2226,11,12,284,12]]]},{"mode":"normal","speed":420,"errors":0.03,"stats":[[[10,250,256,24,24,379,24],[105,1720,2020,23,24,382,24]],[[10,253,239,12,12,377,12],[100,1663,1797,11,12,382,12]],[[10,248,274,12,12,382,12],[111,1772,2225,12,12,382,12]]]},{"mode":"normal","speed":610,"errors":0.025,"stats":[[[7,196,283,24,24,548,24],[74,1202,2009,24,24,548,24]],[[7,197,264,12,12,549,12],[70,1164,1793,12,12,547,12]],[[8,196,302,12,12,547,12],[77,1240,2225,12,12,549,12]]]},{"mode":"nightmare","speed":230,"errors":0.045,"stats":[[[17,448,276,9,24,206,24],[null,null,null,0,24,203,0]],[[18,474,263,2,12,205,12],[null,null,null,0,12,204,0]],[[17,441,280,7,12,207,12],[null,null,null,0,12,202,0]]]},{"mode":"nightmare","speed":320,"errors":0.035,"stats":[[[14,344,280,24,24,292,24],[136,2288,1895,1,24,291,24]],[[14,343,261,12,12,293,12],[129,2288,1895,1,12,290,12]],[[14,344,299,12,12,292,12],[144,null,null,0,12,293,12]]]},{"mode":"nightmare","speed":440,"errors":0.03,"stats":[[[11,277,304,24,24,399,24],[101,1720,2133,13,24,399,24]],[[11,281,286,12,12,397,12],[96,1679,1880,5,12,399,12]],[[11,273,321,12,12,402,12],[106,1746,2292,8,12,399,12]]]},{"mode":"nightmare","speed":610,"errors":0.025,"stats":[[[8,226,332,24,24,547,24],[74,1262,2110,17,24,547,24]],[[8,228,310,12,12,546,12],[70,1231,1884,8,12,545,12]],[[8,225,354,12,12,549,12],[77,1290,2311,9,12,549,12]]]}]
+const el=id=>document.getElementById(id)
+const f=n=>n==null?'—':n.toLocaleString('ru-RU')
+const label=t=>t==null?'—':t<60?t+' с':t<3600?Math.floor(t/60)+' мин '+String(t%60).padStart(2,'0')+' с':Math.floor(t/3600)+' ч '+String(Math.floor(t%3600/60)).padStart(2,'0')+' мин'
+let mode='normal',speed=310
+function render(){
+  const item=data.find(d=>d.mode===mode && d.speed===speed)
+  for(const b of document.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String(b.dataset.mode===mode))
+  for(const b of document.querySelectorAll('[data-rate]'))b.setAttribute('aria-pressed',String(+b.dataset.rate===speed))
+  const [a,b]=item.stats[el('lang').selectedIndex]
+  el('target').textContent='Задано '+speed+' зн/мин'
+  el('error').textContent='Вероятность опечатки '+(item.errors*100).toLocaleString('ru-RU')+'%'
+  el('bars').innerHTML=['Время в первом зале','Время до победы'].map((name,i)=>{
+    const max=Math.max(1,a[i],b[i])
+    return '<figure><figcaption>'+name+'</figcaption>'+[a,b].map((x,j)=>
+     '<div class="row '+(j?'new':'old')+'"><span>'+(j?'Теперь':'Было')+'</span><div class="bar"><div style="width:'+100*x[i]/max+'%"></div></div><b>'+label(x[i])+'</b></div>').join('')+'</figure>'
+  }).join('')
+  const m=(name,i)=>'<div><span>'+name+'</span><b>'+f(a[i])+'<i>→</i>'+f(b[i])+'</b></div>'
+  el('metrics').innerHTML=m('Слов до победы',2)+m('Прошли зал',6)+m('Побед из '+b[4],3)
+  el('foot').textContent='По '+b[4]+' симуляций в каждой версии. Время и слова усреднены по завершённым этапам или победам. Время выбора добычи исключено.'+([a[0],a[1],b[0],b[1]].includes(null)?' Прочерк означает, что успешных попыток не было.':'')
+}
+function changeMode(value){
+ mode=value
+ const items=data.filter(x=>x.mode===mode)
+ if(!items.some(x=>x.speed===speed))speed=mode==='nightmare'?440:mode==='story'?55:310
+ el('picks').style.gridTemplateColumns='repeat('+items.length+', minmax(0,1fr))'
+ el('picks').innerHTML=items.map(x=>'<button data-rate="'+x.speed+'">'+x.speed+'</button>').join('')
+ render()
+}
+document.addEventListener('click',ev=>{
+ if(ev.target.dataset.mode)changeMode(ev.target.dataset.mode)
+ if(ev.target.dataset.rate){speed=+ev.target.dataset.rate;render()}
+})
+el('lang').addEventListener('change',render)
+changeMode('normal')
+</script>
+</body>
+</html>

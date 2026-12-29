@@ -1,0 +1,202 @@
+@media(max-width:980px){
+  #status {--unit:1.04px}
+  #bars {width:clamp(103px,14vw,137px)}
+  #locationTitle {font-size:21px}
+  #locationTitle .fin {width:32px}
+  #prompt {bottom:5vh}
+  #meter {margin-bottom:11px}
+  #textWindow {font-size:calc(32px * var(--size))}
+}
+@media(max-width:725px) {
+  #status {--unit:.96px}
+  #bars {width:clamp(85px,15vw,120px)}
+  #locationTitle .fin {display:none}
+  #locationTitle {font-size:19px}
+  #actions {gap:4px}
+  #btn-lang {font-size:16px}
+  #actions button {width:31px;height:31px}
+  #meter {gap:10px}
+  #textWindow {font-size:calc(27px * var(--size))}
+  .wire {width:19vw}
+  .veilBody {padding:16px 10px}
+  .panel {padding:1.45em 1.22em 1em}
+  .panel h1 {font-size:1.54em}
+  .panel h1 .fin {width:1.1em}
+}
+@media(max-width:570px) and (orientation:portrait) {
+  #location { top:calc(85px + env(safe-area-inset-top));max-width:90vw;gap:6px;padding-top:0 }
+  #locationTitle .fin {display:inline-block;width:28px}
+  #locationTitle {font-size:20px}
+  #actions {gap:9px}
+  #actions button {width:31px;height:38px}
+  #bars {width:104px}
+  #prompt {width:98vw;bottom:calc(6vh + env(safe-area-inset-bottom))}
+  #meter {margin-bottom:14px}
+  #score,#readyHint {font-size:16px;margin-top:8px}
+  #textWindow {font-size:calc(26px * var(--size))}
+  .panel {--u:16px}
+  #shade {background:linear-gradient(180deg,#04030cec, #09071563 17%,transparent 34%),linear-gradient(0deg,#06050efc 3%,#080713c2 15%,transparent 35%)}
+}
+@media(max-width:550px){
+  .offers {gap:.6em}
+  .lootCard {padding:1em .57em;gap:.45em;font-size:.95em}
+  .lootCard strong {font-size:1.22em}
+  .lootCard .item {width:3.72em}
+  .lootPic {height:4.2em}
+  .equip {gap:.36em; font-size:.94em}
+  .lootCard .desc {min-height:3.34em}
+  .scrap {gap:.4em;font-size:.94em}
+  .panel.open-panel {padding:0 2px}
+  .stats .stat small {font-size:.76em}
+  #overlays .numbers {gap:.32em}
+  .panel h1 .fin {display:none}
+  .guide p {margin-top:.62em}
+  .panel .stat {font-size:.95em}
+  .stat strong {font-size:1.2em}
+  .setting {font-size:.97em}
+  .row-btn .opt {font-size:.91em;gap:.36em;padding:.6em .2em}
+}
+@media(max-height:575px){
+  #status,#location,#actions {top:calc(10px + env(safe-area-inset-top))}
+  #status {--unit:.88px}
+  #location {gap:5px}
+  #locationTitle {font-size:18px}
+  #actions {gap:4px;padding-top:0}
+  #actions button {font-size:16px;height:30px}
+  #prompt {bottom:calc(12px + env(safe-area-inset-bottom))}
+  #textWindow {font-size:calc(25px * var(--size))}
+  #meter {margin-bottom:7px; height:11px }
+  #charges .gem {--s:9px}
+  #readyHint,#score {font-size:15px;margin-top:4px}
+  #feedback {font-size:15px;top:-1.25em}
+  .veilBody {padding:12px}
+  .panel {--u:15px;padding:1.12em 1.48em .91em; width:min(38em,91vw)}
+  .panel h1 {margin:.06em auto .4em;font-size:1.36em}
+  .panel .kicker {margin:.4em auto}
+  .panel .numbers {margin:.56em auto; padding:.46em .1em}
+  .menu-list {grid-template-columns:repeat(2,1fr);margin:0 auto}
+  .menu-list .main {grid-column:1/-1}
+  .opt,.setting,.chapter {min-height:1.82em;padding:.36em .54em}
+  .panel.open-panel {width:min(48em,96vw);padding:.26em .32em}
+  .lootCard {display:grid;grid-template-columns:4.1em 1fr;gap:.35em;padding:.87em .72em}
+  .lootPic {grid-column:1;grid-row:1/4;height:4.6em}
+  .lootCard .item {width:3.6em}
+  .lootCard strong {font-size:1.19em}
+  .lootCard .desc { min-height:2em; font-size:.92em }
+  .lootCard .equip,.lootCard .worn {grid-column:1/-1}
+  .lootCard .worn {padding-top:.4em}
+  .offers {margin:.74em 0;gap:.75em}
+  .panel .epilogue {margin:.45em auto; font-size:.93em}
+  .endItem {width:2.6em}
+  .open-panel .menu-list {width:95%;display:flex;align-items:center;gap:.27em;justify-content:center;flex-wrap:wrap}
+  .open-panel .menu-list .opt {width:max-content;margin:.2em 0}
+  .open-panel .menu-list .footnote {display:none}
+}
+@media(max-height:490px) and (max-width:570px) {
+  #location {top:53px;padding:0;gap:3px}
+  #locationTitle {font-size:16px}
+  #locationTitle .fin{display:none}
+  #status {--unit:.77px}
+  #bars {width:83px}
+  #textWindow{font-size:calc(21px * var(--size))}
+  #meter{margin-bottom:4px}
+  #prompt {bottom:8px}
+  #score,#readyHint {font-size:13px;margin-top:2px}
+  #feedback{display:none}
+  .lootCard {display:flex}
+}
+@media(max-width:380px) {
+  #status{--unit:.76px}
+  #actions {gap:4px}
+  #bars {width:83px}
+  .panel {padding-left:.95em;padding-right:.95em}
+  .setting>div {gap:.24em}
+  .equip {flex-wrap:wrap}
+  .panel h1 {font-size:1.39em}
+}
+@media(pointer:coarse) {
+  #prompt {pointer-events:auto}
+  #overlays kbd {display:none}
+  #overlays button {min-height:34px}
+}
+@media(prefers-reduced-motion:reduce) {
+  *,*::before,*::after {animation-duration:.01ms!important;transition-duration:.01ms!important}
+}
+.reduce *, .reduce *::before,.reduce *::after {animation-duration:.01ms!important;transition-duration:.01ms!important}
+.reduce #feedback.pop {animation:none!important;opacity:1}
+
+@media(max-width:570px) and (orientation:portrait) and (max-height:575px){
+  #location {top:calc(58px + env(safe-area-inset-top));padding-top:0;gap:4px}
+}
+@media(min-width:571px) and (max-width:740px) {
+  #locationTitle {font-size:clamp(16px,2.7vw,19px)}
+}
+@media(min-aspect-ratio:23/10) {
+  #prompt {bottom:3.3vh}
+  #textWindow { font-size:calc(clamp(25px,6vh,52px)*var(--size)) }
+  #location,#actions,#status {top:2.4vh}
+}
+
+/* Keep the primary choices and the two gear comparisons above the fold at
+   common laptop heights. Space-constrained diaries can still be scrolled. */
+@media(min-height:576px) and (min-width:730px) {
+  .veilBody {padding-block:15px}
+  .bag .panel,.voices .panel,.help .panel,.panel.open-panel {--u:clamp(15px,min(1.46vw,2.4vh),25px)}
+  .bag .panel .numbers {padding-block:.67em;margin:.78em auto}
+  .bag .kit {min-height:4.22em}
+  .bag .row-btn {margin-top:.31em}
+  .panel.open-panel {padding-block:.44em}
+  .loot .panel h1 {margin-bottom:.49em}
+  .loot .offers {margin:.94em 0}
+  .loot .epilogue {margin-block:.46em}
+}
+@media(min-width:730px) and (max-height:690px) {
+  .bag .panel,.voices .panel,.help .panel {width:min(47em,94vw);padding-block:1.04em}
+  .bag .kits,.voices .kits {grid-template-columns:repeat(2,minmax(0,1fr));column-gap:1.2em}
+  .kit {gap:.6em}
+  .bag .kit {min-height:4.7em}
+  .voices .kit {min-height:4.82em}
+  .help .guide {display:grid;grid-template-columns:1fr 1fr;gap:0 1.15em}
+  .help .guide p {margin-top:.68em}
+  .panel.open-panel {padding-block:0}
+  .loot .offers {margin-block:.65em}
+  .loot .lootCard {padding:.69em .83em;gap:.45em}
+  .loot .lootPic {height:3.85em}
+  .loot .lootPic .item {width:3.52em}
+}
+@media(max-width:570px) and (max-height:575px) {
+  .menu-list {grid-template-columns:1fr}
+  .menu-list .opt {min-height:2em}
+  .lootCard {display:flex;gap:.4em;padding:.75em .46em;font-size:.94em}
+  .lootCard .lootPic {height:3.28em}
+  .lootCard .lootPic .item {width:3.2em}
+  .lootCard .desc {font-size:1em}
+  .lootCard .worn {font-size:.89em}
+  .lootCard .equip {gap:.25em;font-size:.96em}
+  .offers {gap:.5em;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .panel.open-panel {padding:0 2px}
+  .panel .rewardVoice {font-size:.96em}
+  .lootCard strong {font-size:1.17em;overflow-wrap:anywhere}
+  .veilBody {padding-inline:7px}
+}
+@media(max-width:375px) {
+  .panel .stat small {font-size:.76em}
+  .lootCard .worn,.kit,.desc,.rewardVoice,.opt {overflow-wrap:anywhere}
+  .lootCard .inscription {font-size:.92em;gap:.3em}
+  .lootCard .inscription .gem {display:none}
+}
+@media(max-width:730px) and (min-width:571px) and (max-height:575px) {
+  .lootCard {grid-template-columns:2.9em 1fr;padding:.76em .53em}
+  .lootCard .item {width:2.9em}
+  .menu-list .opt {padding:.42em .36em; gap:.3em}
+}
+
+
+.keyboard-open #prompt {bottom:10px}
+.keyboard-open #meter {margin-bottom:5px}
+.keyboard-open #textWindow {font-size:calc(22px * var(--size))}
+.keyboard-open #readyHint,.keyboard-open #score {font-size:14px;margin-top:3px}
+.keyboard-open #status,.keyboard-open #actions {top:9px}
+.keyboard-open #location {top:62px;padding:0;gap:4px}
+.keyboard-open #locationTitle {font-size:16px}
+.keyboard-open #status {--unit:.82px}
