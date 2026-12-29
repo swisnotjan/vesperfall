@@ -7,3 +7,7 @@ qa/
 Vesperfall-web*.zip
 .env*
 *.local
+Vesperfall.html
+docs/gameplay.mp4
+art/actors/
+art/world/
